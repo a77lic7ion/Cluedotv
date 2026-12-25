@@ -8,7 +8,8 @@ const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { CluedoGame } = require('./game');
-const { CARDS_BY_ID, SUSPECTS_BY_ID } = require('./constants');
+const { BotBrain } = require('./bot');
+const { CARDS_BY_ID, PHASES } = require('./constants');
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -54,6 +55,138 @@ app.use('/play', express.static(path.join(publicDir, 'play')));
 // In-memory rooms: roomCode -> { game, hostToken, hostSocketId, playerSockets: Map<playerId, socketId> }
 const rooms = new Map();
 
+function clearBotTimer(room) {
+  if (room && room.botTimer) {
+    clearTimeout(room.botTimer);
+    room.botTimer = null;
+  }
+}
+
+function scheduleBotStep(roomCode) {
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  clearBotTimer(room);
+
+  const g = room.game;
+  if (g.phase === PHASES.LOBBY || g.phase === PHASES.GAME_OVER) return;
+
+  // Determine which bot (if any) needs to act right now
+  let actingBotId = null;
+  if (g.phase === PHASES.DISPROVING && g.pendingDisprove) {
+    if (room.bots.has(g.pendingDisprove.disproverId)) {
+      actingBotId = g.pendingDisprove.disproverId;
+    }
+  } else {
+    const active = g.getCurrentPlayer();
+    if (active && !active.eliminated && room.bots.has(active.id)) {
+      actingBotId = active.id;
+    }
+  }
+
+  if (!actingBotId) return;
+
+  const delay = g.phase === PHASES.MOVING ? 950 : g.phase === PHASES.DISPROVING ? 900 : 750;
+  room.botTimer = setTimeout(() => {
+    room.botTimer = null;
+    const brain = room.bots.get(actingBotId);
+    if (!brain) return;
+    const action = brain.decide(g);
+    if (!action) return;
+
+    if (action.type === 'roll') {
+      const res = g.rollDice(actingBotId);
+      if (res.ok) broadcastState(roomCode);
+    } else if (action.type === 'move') {
+      const res = g.move(actingBotId, action.payload.destinationId);
+      if (res.ok) broadcastState(roomCode);
+    } else if (action.type === 'use_passage') {
+      const res = g.useSecretPassage(actingBotId);
+      if (res.ok) broadcastState(roomCode);
+    } else if (action.type === 'stay') {
+      const res = g.stayAndSuggest(actingBotId);
+      if (res.ok) broadcastState(roomCode);
+    } else if (action.type === 'suggest') {
+      const res = g.makeSuggestion(actingBotId, action.payload);
+      if (res.ok) {
+        io.to(roomCode).emit('suggestion:made', {
+          suggesterId: actingBotId,
+          suspectId: res.suggestion.suspectId,
+          weaponId: res.suggestion.weaponId,
+          roomId: res.suggestion.roomId,
+        });
+        if (res.disproverId) {
+          const dispSocketId = room.playerSockets.get(res.disproverId);
+          const dispSocket = dispSocketId ? io.sockets.sockets.get(dispSocketId) : null;
+          if (dispSocket) {
+            dispSocket.emit('disprove:request', {
+              suggesterId: actingBotId,
+              suggestion: res.suggestion,
+              matchingCards: res.matchingCardIds.map((cid) => CARDS_BY_ID[cid]),
+            });
+          }
+          io.to(roomCode).emit('disprove:public', {
+            suggesterId: actingBotId,
+            passedIds: res.passedIds,
+            waitingOnId: res.disproverId,
+            shownBy: null,
+            nobodyCouldDisprove: false,
+          });
+        } else {
+          io.to(roomCode).emit('disprove:public', {
+            suggesterId: actingBotId,
+            passedIds: res.passedIds,
+            waitingOnId: null,
+            shownBy: null,
+            nobodyCouldDisprove: true,
+          });
+        }
+        broadcastState(roomCode);
+      }
+    } else if (action.type === 'disprove') {
+      const res = g.chooseDisproveCard(actingBotId, action.payload.cardId);
+      if (res.ok) {
+        // Feed revealed card privately to suggester (human socket OR bot brain)
+        const sugBrain = room.bots.get(res.suggesterId);
+        if (sugBrain) {
+          sugBrain.recordRevealedCard(res.cardId);
+          g.acknowledgeReveal(res.suggesterId);
+        } else {
+          const sugSocketId = room.playerSockets.get(res.suggesterId);
+          const sugSocket = sugSocketId ? io.sockets.sockets.get(sugSocketId) : null;
+          if (sugSocket) {
+            sugSocket.emit('disprove:revealed', {
+              disproverId: res.disproverId,
+              card: CARDS_BY_ID[res.cardId],
+            });
+          }
+        }
+        io.to(roomCode).emit('disprove:public', {
+          suggesterId: res.suggesterId,
+          passedIds: res.passedIds,
+          waitingOnId: null,
+          shownBy: res.disproverId,
+          nobodyCouldDisprove: false,
+        });
+        broadcastState(roomCode);
+      }
+    } else if (action.type === 'accuse') {
+      const res = g.makeAccusation(actingBotId, action.payload);
+      if (res.ok) {
+        if (res.correct || res.gameOver) {
+          io.to(roomCode).emit('game:over', {
+            winnerId: res.correct ? res.winnerId : null,
+            solution: res.solution,
+          });
+        }
+        broadcastState(roomCode);
+      }
+    } else if (action.type === 'end') {
+      const res = g.endTurn(actingBotId);
+      if (res.ok) broadcastState(roomCode);
+    }
+  }, delay);
+}
+
 function broadcastState(roomCode) {
   const room = rooms.get(roomCode);
   if (!room) return;
@@ -74,6 +207,8 @@ function broadcastState(roomCode) {
       ps.emit('state:player', room.game.getPrivateStateForPlayer(playerId));
     }
   }
+
+  scheduleBotStep(roomCode);
 }
 
 async function buildJoinInfo(roomCode) {
@@ -121,6 +256,8 @@ io.on('connection', (socket) => {
       hostToken,
       hostSocketId: socket.id,
       playerSockets: new Map(),
+      bots: new Map(),
+      botTimer: null,
     };
     rooms.set(code, room);
     joinedRoomCode = code;
@@ -153,12 +290,40 @@ io.on('connection', (socket) => {
     broadcastState(code);
   });
 
+  socket.on('host:add_bot', () => {
+    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can add bots.');
+    const room = rooms.get(joinedRoomCode);
+    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const res = room.game.addBot();
+    if (res.error) return sendError(res.error.code, res.error.message);
+    broadcastState(joinedRoomCode);
+  });
+
+  socket.on('host:remove_bot', ({ playerId: botId } = {}) => {
+    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can remove bots.');
+    const room = rooms.get(joinedRoomCode);
+    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const res = room.game.removeBot(botId);
+    if (res.error) return sendError(res.error.code, res.error.message);
+    room.bots.delete(botId);
+    broadcastState(joinedRoomCode);
+  });
+
   socket.on('game:start', () => {
     if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can start.');
     const room = rooms.get(joinedRoomCode);
     if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
     const res = room.game.startGame();
     if (res.error) return sendError(res.error.code, res.error.message);
+    // Initialize non-cheating AI brains for all bots with only their own hand
+    room.bots.clear();
+    for (const p of room.game.players.values()) {
+      if (p.isBot) {
+        const brain = new BotBrain(p.id);
+        brain.seedHand(p.hand);
+        room.bots.set(p.id, brain);
+      }
+    }
     broadcastState(joinedRoomCode);
   });
 
@@ -166,6 +331,8 @@ io.on('connection', (socket) => {
     if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can reset.');
     const room = rooms.get(joinedRoomCode);
     if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    clearBotTimer(room);
+    room.bots.clear();
     room.game.resetToLobby();
     broadcastState(joinedRoomCode);
   });
@@ -304,14 +471,20 @@ io.on('connection', (socket) => {
     const res = room.game.chooseDisproveCard(playerId, cardId);
     if (res.error) return sendError(res.error.code, res.error.message);
 
-    // Send revealed card ONLY to suggester
-    const sugSocketId = room.playerSockets.get(res.suggesterId);
-    const sugSocket = sugSocketId ? io.sockets.sockets.get(sugSocketId) : null;
-    if (sugSocket) {
-      sugSocket.emit('disprove:revealed', {
-        disproverId: res.disproverId,
-        card: CARDS_BY_ID[res.cardId],
-      });
+    // Send revealed card ONLY to suggester (human socket OR bot brain)
+    const sugBrain = room.bots.get(res.suggesterId);
+    if (sugBrain) {
+      sugBrain.recordRevealedCard(res.cardId);
+      room.game.acknowledgeReveal(res.suggesterId);
+    } else {
+      const sugSocketId = room.playerSockets.get(res.suggesterId);
+      const sugSocket = sugSocketId ? io.sockets.sockets.get(sugSocketId) : null;
+      if (sugSocket) {
+        sugSocket.emit('disprove:revealed', {
+          disproverId: res.disproverId,
+          card: CARDS_BY_ID[res.cardId],
+        });
+      }
     }
 
     // Tell everyone else only WHO showed a card (never which card)

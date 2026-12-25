@@ -114,6 +114,7 @@ class CluedoGame {
       name: cleanName,
       suspectId,
       connected: true,
+      isBot: false,
       hand: [],
       eliminated: false,
       lastSuggestedRoomId: null,
@@ -127,6 +128,49 @@ class CluedoGame {
   setPlayerConnected(playerId, connected) {
     const p = this.players.get(playerId);
     if (p) p.connected = connected;
+  }
+
+  addBot() {
+    if (this.phase !== PHASES.LOBBY) {
+      return { error: { code: 'GAME_IN_PROGRESS', message: 'Cannot add bots after game starts.' } };
+    }
+    if (this.players.size >= MAX_PLAYERS) {
+      return { error: { code: 'ROOM_FULL', message: 'Room is full (max 6 players).' } };
+    }
+    const taken = new Set([...this.players.values()].map((p) => p.suspectId));
+    const available = SUSPECTS.find((s) => !taken.has(s.id));
+    if (!available) {
+      return { error: { code: 'ROOM_FULL', message: 'No suspects available.' } };
+    }
+    const shortLabel = available.name.split(' ').slice(-1)[0];
+    const playerId = crypto.randomUUID();
+    const player = {
+      id: playerId,
+      sessionToken: `bot-${playerId}`,
+      name: `Bot ${shortLabel}`,
+      suspectId: available.id,
+      connected: true,
+      isBot: true,
+      hand: [],
+      eliminated: false,
+      lastSuggestedRoomId: null,
+      hasUnreadReveal: false,
+      eliminationResult: null,
+    };
+    this.players.set(playerId, player);
+    return { ok: true, player };
+  }
+
+  removeBot(playerId) {
+    if (this.phase !== PHASES.LOBBY) {
+      return { error: { code: 'GAME_IN_PROGRESS', message: 'Cannot remove bots after game starts.' } };
+    }
+    const p = this.players.get(playerId);
+    if (!p || !p.isBot) {
+      return { error: { code: 'NOT_A_BOT', message: 'Player is not a bot.' } };
+    }
+    this.players.delete(playerId);
+    return { ok: true };
   }
 
   // --- Game Setup & Start ---
@@ -670,6 +714,7 @@ class CluedoGame {
         name: p.name,
         suspectId: p.suspectId,
         connected: p.connected,
+        isBot: Boolean(p.isBot),
         eliminated: p.eliminated,
         cardCount: p.hand.length,
         isCurrentTurn: Boolean(active && active.id === p.id && this.phase !== PHASES.LOBBY && this.phase !== PHASES.GAME_OVER),

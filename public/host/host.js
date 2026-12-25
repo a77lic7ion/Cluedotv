@@ -40,6 +40,7 @@ const joinUrlEl = document.getElementById('join-url');
 const playerCountEl = document.getElementById('player-count');
 const rosterListEl = document.getElementById('roster-list');
 const startBtn = document.getElementById('start-btn');
+const addBotBtn = document.getElementById('add-bot-btn');
 const playAgainBtn = document.getElementById('play-again-btn');
 const boardSvg = document.getElementById('board-svg');
 const phasePill = document.getElementById('phase-pill');
@@ -80,6 +81,11 @@ function toggleSound() {
 }
 soundToggleLobby.addEventListener('click', toggleSound);
 soundToggleGame.addEventListener('click', toggleSound);
+
+addBotBtn.addEventListener('click', () => {
+  playTone(480, 0.08);
+  socket.emit('host:add_bot');
+});
 
 startBtn.addEventListener('click', () => {
   playTone(523, 0.15);
@@ -180,6 +186,7 @@ function render() {
 function renderLobby(s) {
   playerCountEl.textContent = String(s.players.length);
   startBtn.disabled = s.players.length < 3 || s.players.length > 6;
+  addBotBtn.disabled = s.players.length >= 6;
 
   rosterListEl.innerHTML = '';
   const suspectsById = Object.fromEntries(s.suspects.map((x) => [x.id, x]));
@@ -190,11 +197,16 @@ function renderLobby(s) {
     li.className = 'roster-item';
     li.innerHTML = `
       <span class="badge-dot" style="width:18px;height:18px;background:${sus.color}"></span>
-      <div>
-        <div class="name">${escapeHtml(p.name)}</div>
+      <div style="flex:1;">
+        <div class="name">${escapeHtml(p.name)} ${p.isBot ? '<span class="tag tag-bot">BOT</span>' : ''}</div>
         <div class="suspect">${escapeHtml(sus.name)}${p.connected ? '' : ' (disconnected)'}</div>
       </div>
+      ${p.isBot ? `<button class="bot-remove-btn" data-id="${p.id}" title="Remove bot">✕</button>` : ''}
     `;
+    const removeBtn = li.querySelector('.bot-remove-btn');
+    if (removeBtn) {
+      removeBtn.addEventListener('click', () => socket.emit('host:remove_bot', { playerId: p.id }));
+    }
     rosterListEl.appendChild(li);
   }
 }
@@ -237,6 +249,7 @@ function renderSidebar(s) {
     if (p.eliminated) li.classList.add('eliminated');
 
     const tags = [];
+    if (p.isBot) tags.push('<span class="tag tag-bot">BOT</span>');
     if (!p.connected) tags.push('<span class="tag tag-dc">DC</span>');
     if (p.eliminated) tags.push('<span class="tag tag-out">OUT</span>');
     if (waitingDisproverId === p.id) tags.push('<span class="tag tag-wait">SHOW</span>');
