@@ -1,0 +1,103 @@
+/* Shared classic Tudor Mansion design tokens */
+:root {
+  --bg-deep: #121018;
+  --bg-panel: #1b1726;
+  --bg-elevated: #262135;
+  --border: #3a324f;
+  --border-gold: #c9a24b;
+  --gold: #e4bf6a;
+  --gold-dim: #9e7e36;
+  --text: #f3f0e8;
+  --text-muted: #a69eb8;
+  --danger: #e11d48;
+  --success: #22c55e;
+  --warn: #f59e0b;
+  --radius: 12px;
+  --font-display: Georgia, 'Times New Roman', serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  background: var(--bg-deep);
+  color: var(--text);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.7rem 1.2rem;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  transition: transform 0.08s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, var(--gold), var(--gold-dim));
+  color: #16110a;
+  box-shadow: 0 2px 10px rgba(228, 191, 106, 0.25);
+}
+
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.btn-secondary {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  border-color: var(--gold-dim);
+}
+
+.btn-danger {
+  background: #881337;
+  border: 1px solid #e11d48;
+  color: #fff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #9f1239;
+}
+
+.badge-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.hidden {
+  display: none !important;
+}

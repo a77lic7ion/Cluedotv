@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cluedo — Host Board</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/host/host.css" />
+</head>
+<body>
+  <!-- LOBBY VIEW -->
+  <div id="lobby-view" class="host-screen lobby-view">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <h1>CLUEDO</h1>
+        <p class="subtitle">Classic Tudor Mansion Edition &middot; Host Display</p>
+      </div>
+
+      <div class="lobby-body">
+        <div class="join-panel">
+          <div class="qr-wrap">
+            <img id="qr-img" alt="Scan to join game" />
+          </div>
+          <div class="code-box">
+            <span class="label">ROOM CODE</span>
+            <span id="room-code" class="room-code">----</span>
+          </div>
+          <p id="join-url" class="join-url">Starting server...</p>
+        </div>
+
+        <div class="roster-panel">
+          <div class="roster-header">
+            <h2>Players (<span id="player-count">0</span>/6)</h2>
+            <span class="hint">Need 3–6 players to start</span>
+          </div>
+          <ul id="roster-list" class="roster-list"></ul>
+
+          <div class="lobby-actions">
+            <button id="sound-toggle-lobby" class="btn btn-secondary">🔊 Sound: ON</button>
+            <button id="start-btn" class="btn btn-primary" disabled>Start Game</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTIVE GAME VIEW -->
+  <div id="game-view" class="host-screen game-view hidden">
+    <main class="board-stage">
+      <svg id="board-svg" viewBox="0 0 720 750" preserveAspectRatio="xMidYMid meet" aria-label="Cluedo Board"></svg>
+    </main>
+
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="mini-room">
+          <span class="label">ROOM</span>
+          <span id="sidebar-room-code" class="mini-code">----</span>
+        </div>
+        <button id="sound-toggle-game" class="btn btn-secondary icon-btn" title="Toggle sound">🔊</button>
+      </div>
+
+      <div class="active-card">
+        <div class="phase-pill" id="phase-pill">WAITING</div>
+        <div class="active-player-row">
+          <span id="active-dot" class="badge-dot"></span>
+          <div>
+            <div id="active-player-name" class="active-name">—</div>
+            <div id="active-suspect-name" class="active-suspect">—</div>
+          </div>
+        </div>
+        <div class="dice-area" id="dice-area">
+          <div class="die" id="die-1">–</div>
+          <div class="die" id="die-2">–</div>
+          <div class="dice-total" id="dice-total"></div>
+        </div>
+      </div>
+
+      <div class="action-banner-card">
+        <div class="label">CURRENT ACTION</div>
+        <p id="action-banner" class="action-banner">Game starting...</p>
+      </div>
+
+      <div class="turn-order-card">
+        <div class="label">TURN ORDER</div>
+        <ul id="turn-order-list" class="turn-order-list"></ul>
+      </div>
+
+      <div class="legend-card">
+        <div class="legend-row"><span class="legend-swatch door-swatch"></span> Doorway</div>
+        <div class="legend-row"><span class="legend-swatch passage-swatch"></span> Secret Passage</div>
+        <div class="legend-row"><span class="legend-swatch move-swatch"></span> Legal Move</div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="gameover-overlay" class="overlay hidden">
+    <div class="gameover-card">
+      <div class="envelope-tag">CASE CLOSED</div>
+      <h2 id="gameover-title">Game Over</h2>
+      <p id="gameover-subtitle" class="gameover-subtitle"></p>
+
+      <div class="solution-cards">
+        <div class="sol-card">
+          <span class="sol-cat">SUSPECT</span>
+          <span id="sol-suspect" class="sol-name">—</span>
+        </div>
+        <div class="sol-card">
+          <span class="sol-cat">WEAPON</span>
+          <span id="sol-weapon" class="sol-name">—</span>
+        </div>
+        <div class="sol-card">
+          <span class="sol-cat">ROOM</span>
+          <span id="sol-room" class="sol-name">—</span>
+        </div>
+      </div>
+
+      <button id="play-again-btn" class="btn btn-primary">Play Again (New Deal)</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/host/host.js"></script>
+</body>
+</html>

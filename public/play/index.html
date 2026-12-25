@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cluedo — Player</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/play/play.css" />
+</head>
+<body>
+  <!-- JOIN SCREEN -->
+  <div id="join-screen" class="join-screen">
+    <div class="join-card">
+      <h1>CLUEDO</h1>
+      <p class="subtitle">Join the Mansion</p>
+
+      <form id="join-form">
+        <div class="field">
+          <label for="room-input">Room Code</label>
+          <input id="room-input" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" required />
+        </div>
+
+        <div class="field">
+          <label for="name-input">Your Name</label>
+          <input id="name-input" type="text" maxlength="20" placeholder="Detective" autocomplete="off" required />
+        </div>
+
+        <div class="field">
+          <label>Choose Suspect</label>
+          <div id="suspect-picker" class="suspect-picker"></div>
+        </div>
+
+        <p id="join-error" class="error-msg hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block">Join Game</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MAIN PHONE APP -->
+  <div id="app-screen" class="app-screen hidden">
+    <header class="top-bar">
+      <div class="top-left">
+        <span id="my-dot" class="badge-dot"></span>
+        <div>
+          <div id="my-suspect-label" class="top-suspect">—</div>
+          <div id="my-location-label" class="top-location">Lobby</div>
+        </div>
+      </div>
+      <div id="turn-pill" class="turn-pill">Waiting</div>
+    </header>
+
+    <main class="tab-content">
+      <!-- TAB 1: TURN -->
+      <section id="tab-turn" class="tab-pane">
+        <div id="turn-body"></div>
+      </section>
+
+      <!-- TAB 2: MY CARDS (Tap to peek) -->
+      <section id="tab-cards" class="tab-pane hidden">
+        <div class="peek-card" id="peek-toggle">
+          <div id="peek-cover" class="peek-cover">
+            <span class="peek-icon">🔒</span>
+            <h3>Cards Hidden</h3>
+            <p>Tap to peek at your private hand</p>
+          </div>
+          <div id="hand-list" class="hand-list hidden"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: STRICTLY MANUAL CLUE SHEET -->
+      <section id="tab-sheet" class="tab-pane hidden">
+        <div class="sheet-header">
+          <span>Tap any cell: blank → ✗ → ✓ → ? → blank</span>
+        </div>
+        <div class="sheet-scroll">
+          <table id="clue-sheet-table" class="clue-sheet"></table>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="turn">
+        <span class="nav-icon">🎲</span>
+        <span>Turn</span>
+      </button>
+      <button class="nav-btn" data-tab="cards">
+        <span class="nav-icon">🃏</span>
+        <span>My Cards</span>
+      </button>
+      <button class="nav-btn" data-tab="sheet">
+        <span class="nav-icon">📝</span>
+        <span>Clue Sheet</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- PRIVATE MODAL: DISPROVE -->
+  <div id="modal-disprove" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-tag">SECRET PROMPT</div>
+      <h3>Show 1 Card</h3>
+      <p id="disprove-desc" class="modal-desc"></p>
+      <div id="disprove-choices" class="disprove-choices"></div>
+    </div>
+  </div>
+
+  <!-- PRIVATE MODAL: CARD REVEALED TO YOU -->
+  <div id="modal-reveal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-tag">SECRETLY SHOWN</div>
+      <h3 id="reveal-title">A Card Was Shown</h3>
+      <div class="revealed-card-box">
+        <span id="reveal-card-cat" class="sol-cat"></span>
+        <span id="reveal-card-name" class="reveal-card-name"></span>
+      </div>
+      <p class="modal-hint">Mark your Clue Sheet manually if you want.</p>
+      <button id="reveal-ack-btn" class="btn btn-primary btn-block">Got It</button>
+    </div>
+  </div>
+
+  <!-- PRIVATE MODAL: WRONG ACCUSATION -->
+  <div id="modal-eliminated" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-tag danger">INCORRECT ACCUSATION</div>
+      <h3>You Are Eliminated</h3>
+      <p class="modal-desc">You can no longer move, suggest, or win — but you must still disprove other players' suggestions.</p>
+      <div class="env-label">CONFIDENTIAL ENVELOPE (FOR YOUR EYES ONLY)</div>
+      <div id="elim-solution" class="elim-solution"></div>
+      <button id="elim-close-btn" class="btn btn-secondary btn-block">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="/play/play.js"></script>
+</body>
+</html>
