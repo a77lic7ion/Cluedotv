@@ -1,50 +1,65 @@
-# Cluedotv
+# Game Hub TV / Phone
 
-A Jackbox-style local-network **Cluedo** game for 3–6 players. One PC or TV displays the shared board at `/host`; everyone else joins from their phone at `/play` by scanning the QR code or entering the 4-letter room code.
+One shared screen, private phones, optional computer players. Game Hub TV / Phone is a local-network platform for host-screen games: a PC or TV runs the host view, each player's phone holds their own private view, and the host can add server-side AI bots. Everything runs on your LAN or Tailscale; there are no accounts, databases, paid APIs or build steps, and the rules are enforced on the server.
 
-## Features
+This repository contains **Cluedo Local**, the first title in the platform. The ScrabbleTV title runs from a separate service and repo (`a77lic7ion/ScrabbleTV`, port 8796). The Alfred OS game hub at `http://192.168.1.99:8795/` lists both games and is the place to start.
 
-- **Host display (`/host`)**
-  - Hand-transcribed 24 × 25 Tudor Mansion board with verified room layouts, 17 doorways and 2 secret passages.
-  - Real pawn and weapon tokens on the board, with text-only weapon markers and no room images or emoji.
-  - Turn order, 2d6 dice, legal-move highlights, suggestion/disprove status, rules overlay and game-over envelope reveal.
-  - Host lobby controls to add or remove fair server-side AI bot players before starting.
-  - Host session resumes automatically after a reload; the previous host connection is signed out.
-  - **End Game** control (with confirmation) and **New Game** reset back to the lobby.
-- **Phone controller (`/play`)**
-  - Taken suspects are locked on the Join screen, refreshed from the server.
-  - Private hand, tap-to-reveal cards, turn controls, destination list with a mini-map, and manual paper-style Clue Sheet.
-  - Private modals for choosing a disproving card, viewing a revealed card, and seeing the envelope after a wrong accusation.
-  - Automatic reconnect by session token after a reload — including pending disprove/reveal prompts, elimination results and game over. The old socket is invalidated.
-- **Game rules**
-  - 3–6 players; Miss Scarlett starts when present, otherwise the first suspect clockwise from her.
-  - 21 cards: 6 suspects, 6 weapons, 9 rooms. The 3 envelope cards are hidden; the remaining deal is 6 each (3 players), 5-5-4-4 (4), 4-4-4-3-3 (5) or 3 each (6).
-  - Exact-roll DFS pathfinding with no revisiting squares, no re-entering the room left that turn, occupied corridor-blocking rules, door entry ending movement, secret passages, and a longest-legal-distance fallback when no exact/room move exists.
-  - No camping in the same room for consecutive suggestions; the moved-by-suggestion flag blocks that suspect from being suggested again.
-  - Suggestions are disproved in clockwise order — **including eliminated players** — and only the first matching player shows one card privately to the suggester.
-  - A wrong accusation eliminates the player, privately shows them the three envelope cards, and removes their future turns; they still disprove suggestions. If the last remaining player accuses wrongly, the game ends with no winner.
-- **Fairness and privacy**
-  - All rules are enforced on the server; clients never decide legal moves, deals or outcomes.
-  - Public state contains only what every player may know. Hands exist only in each player's private state, never in public state or on the host screen.
-  - The envelope (`solution`) is never in public or private snapshots. It is delivered only in `game:over` and, for a wrong accusation, in `accusation:result` to that accuser alone (including again on reconnect).
-  - AI bots see only their own hand and public revealed cards — they do not inspect the envelope or other hands. A rules-only safety fallback prevents a bot from stalling the table.
+## Games
 
-## Quick Start
+| Game | Status | Players | How it works |
+| --- | --- | --- | --- |
+| **Cluedo Local** | Live | 3-6 | Classic Tudor Mansion deduction. Host the board on `/host/`; phones hold their own private cards and join by QR code or a 4-letter room code. |
+| **ScrabbleTV** | Live | 2-4 | A 15x15 word board. Host on the screen, private racks on phones, optional PC bots. Host: `http://192.168.1.99:8796/host`; phones join the room code. |
+| **Checkers** | Coming soon | 2 | A two-player LAN board game with the same phone-join flow. |
+| **Trivia** | Coming soon | Multiplayer | A host-led quiz with a private board on each phone. |
 
-Requires **Node.js 20 or newer**.
+The live hub is `http://192.168.1.99:8795/` (or `/games/` on the same host). Cluedo is served by this repo; ScrabbleTV is served by the separate repo and service above.
+
+## How the platform works
+
+- **Host/TV screen** - the shared board, score, controls and room QR/join code. The host starts, adds bots, changes pace, and ends or resets the game.
+- **Phone controllers** - private hands/cards, tap controls, and local-only ledgers. Phones send intents; the server validates and applies them.
+- **Optional bots** - fair server-side AI players for testing or for fewer human players.
+- **Privacy** - public state contains only what every player may know; private hands never leave the server. No accounts or persistent profiles.
+- **Local-first** - rooms and games are in memory; a restart clears them. Intended for a trusted LAN/Tailscale network, not the public internet.
+
+## Run the platform
+
+Requires Node.js 20 or newer.
 
 ```bash
 npm install
 npm start
 ```
 
-1. Open `http://localhost:3000/host` on the PC/TV (or use the LAN URL printed in the terminal).
-2. Players on the same Wi-Fi scan the QR code, or open `http://<your-PC-IP>:3000/play` and enter the room code.
-3. Have 3–6 players join (the host can add bots in the lobby), then press **Start Game**.
+By default this serves the hub at `http://localhost:3000/` and Cluedo at `/host/`; phones join at `/play?room=XXXX`. Set `PORT` to change the port (the deployed stack uses 8795 for the hub/Cluedo and 8796 for ScrabbleTV). The QR code and join URL use the selected LAN IP and the port.
 
-Set `PORT` to change the port, for example `PORT=8080 npm start` (the QR code and join URL use that port and the selected LAN IP).
+No build step. Rooms, sessions and games are in memory; restarting clears them.
 
-No build step is required. Rooms, sessions and games are kept in memory; restarting the server clears all rooms.
+## Cluedo Local
+
+Cluedo Local is a classic deduction game for 3-6 players on a hand-transcribed 24x25 Tudor Mansion board with 17 doorways and 2 secret passages. See the [Cluedo PRD](PRD.md) for the design specification.
+
+- **Host display** - shared board, turn order, 2d6 movement, legal-move highlights, suggestion/disprove status, rules overlay, game-over reveal, lobby bots, and End Game/New Game controls. The host session resumes after a reload.
+- **Phone controller** - private hand, tap-to-reveal cards, turn controls, destination list with a mini-map, paper-style Clue Sheet, and private modals for disproving cards, revealed cards and envelopes. Reconnect by session token, including pending prompts and game over.
+- **Rules** - 21 cards (6 suspects, 6 weapons, 9 rooms) with a hidden envelope; deals by player count; exact-roll DFS pathfinding with no revisits, corridor blocking, door movement, secret passages, and a longest-distance fallback; no consecutive camping; suggestions disproved clockwise including eliminated players; wrong accusations eliminate and show the envelope privately; if the last player accuses wrongly, the game ends with no winner.
+- **Fairness and privacy** - all rules run on the server; public state contains only shared knowledge; hands, the envelope and other players' cards are never in public state or on the host. Bots see only their own hand and public cards, with a safety fallback.
+
+## Project layout
+
+```text
+server/
+  index.js      Express + Socket.IO server, room/session management, event routing
+  game.js       Authoritative game state machine and rule enforcement
+  board.js      24x25 board, doorways, secret passages, DFS pathfinding
+  constants.js  Suspects, weapons, rooms and phases
+  bot.js        Non-cheating bot brain
+public/
+  host/         Shared TV board UI
+  play/         Phone controller UI
+  games/        Game hub page
+tests/          Node test scripts (run with `npm test`)
+```
 
 ## Tests
 
@@ -52,25 +67,8 @@ No build step is required. Rooms, sessions and games are kept in memory; restart
 npm test
 ```
 
-The suite covers:
+The suite covers board/pathfinding, deals/suggestions/movement/accusations, bots, elimination/no-winner endings, pacing, and real Socket.IO integration (privacy scans, unauthorized actions, reconnects, game over, bot turns).
 
-- Board transcription, doorways, pathfinding and exact-roll/fallback movement (`tests/board.test.js`).
-- Deals, suggestion/disprove order (including eliminated players), movement and accusation outcomes (`tests/game.test.js`).
-- Bot decisions and safety rules (`tests/bot.test.js`).
-- Elimination, disprove order and no-winner endings (`tests/elimination.test.js`).
-- Real Socket.IO integration: privacy scans for every emitted event, unauthorized action rejection, lobby suspect locking, 3–6 player games, reconnects in pending phases, old-socket invalidation, game over and bot turns/disproves (`tests/server.test.js`).
+## Trademarks and word list
 
-## Project Layout
-
-```text
-server/
-  index.js      Express + Socket.IO server, room/session management, event routing
-  game.js       Authoritative game state machine and rule enforcement
-  board.js      24 × 25 board, doorways, secret passages, DFS pathfinding
-  constants.js  Suspects, weapons, rooms and phases
-  bot.js        Non-cheating bot brain
-public/
-  host/         Shared TV board UI
-  play/         Phone controller UI
-tests/          Node test scripts (run with `npm test`)
-```
+"Scrabble" is a registered trademark. ScrabbleTV is listed here as a game entry and implements mechanics only; it makes no claim to the mark. ScrabbleTV is currently a private repo; before making it public or using it commercially, rename the product (for example WordBoard TV) and use a word list with a clear licence. Review the ScrabbleTV repo's `data/words.txt` licence before public release. Cluedo is a trademark of its owner; this is an independent local implementation.
