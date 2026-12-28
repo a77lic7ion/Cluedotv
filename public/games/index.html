@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alfred OS — Games</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <style>
+    :root {
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 18% 0%, #2a2040 0%, rgba(18, 16, 24, 0) 45%),
+        radial-gradient(circle at 85% 100%, #241c33 0%, rgba(18, 16, 24, 0) 50%),
+        var(--bg-deep);
+    }
+
+    .page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.1rem 1.6rem;
+      border-bottom: 1px solid rgba(201, 162, 75, 0.18);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      font-size: 0.82rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: 700;
+    }
+
+    .brand-mark {
+      display: inline-grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid var(--border-gold);
+      border-radius: 10px;
+      background: rgba(228, 191, 106, 0.08);
+      color: var(--gold);
+    }
+
+    .brand-mark svg { width: 20px; height: 20px; }
+
+    .brand .sep { color: var(--gold-dim); margin: 0 0.25rem; }
+    .brand .muted { color: var(--text-muted); font-weight: 500; letter-spacing: 0.1em; }
+
+    .top-right {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .host-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.35rem 0.65rem;
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .host-chip .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+    }
+
+    .mockup-pill {
+      font-size: 0.66rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--gold);
+      border: 1px solid var(--border-gold);
+      border-radius: 999px;
+      padding: 0.35rem 0.7rem;
+      background: rgba(228, 191, 106, 0.08);
+      white-space: nowrap;
+    }
+
+    .hero {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 2.4rem 1.6rem 1.6rem;
+      flex: 1;
+    }
+
+    .eyebrow {
+      font-size: 0.72rem;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--gold-dim);
+      font-weight: 700;
+      margin-bottom: 0.7rem;
+    }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.1rem, 4.6vw, 3.5rem);
+      line-height: 1.05;
+      letter-spacing: 0.01em;
+      color: var(--text);
+      text-shadow: 0 2px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .lede {
+      margin-top: 0.8rem;
+      max-width: 640px;
+      color: var(--text-muted);
+      font-size: clamp(0.95rem, 1.4vw, 1.1rem);
+      line-height: 1.5;
+    }
+
+    .ornament {
+      width: 120px;
+      height: 28px;
+      margin: 1.1rem 0 0.2rem;
+      opacity: 0.85;
+    }
+
+    .games {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 1rem;
+      margin-top: 1.8rem;
+    }
+
+    .game-card {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      background: linear-gradient(180deg, rgba(38, 33, 53, 0.96), rgba(27, 23, 38, 0.96));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.4rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .game-card.live {
+      border-color: var(--border-gold);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(228, 191, 106, 0.18);
+    }
+
+    .game-card.live::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--gold-dim), var(--gold), var(--gold-dim));
+    }
+
+    .game-card.soon {
+      border-style: dashed;
+      border-color: #4a4160;
+      background: rgba(27, 23, 38, 0.55);
+      color: var(--text-muted);
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.8rem;
+    }
+
+    .icon {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      border: 1px solid var(--border-gold);
+      background: rgba(228, 191, 106, 0.1);
+      color: var(--gold);
+      flex-shrink: 0;
+    }
+
+    .icon svg { width: 28px; height: 28px; }
+
+    .soon .icon {
+      border-color: #4a4160;
+      background: rgba(255, 255, 255, 0.03);
+      color: #7d7494;
+    }
+
+    .badge {
+      font-size: 0.62rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      font-weight: 700;
+      padding: 0.32rem 0.55rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge.live {
+      color: #0b1a10;
+      background: linear-gradient(180deg, #b9e6a8, #7cc96b);
+      border: 1px solid #9dd983;
+    }
+
+    .badge.soon {
+      color: var(--text-muted);
+      border: 1px solid #4a4160;
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .game-card h2 {
+      font-family: var(--font-display);
+      font-size: 1.65rem;
+      line-height: 1.1;
+      color: var(--text);
+    }
+
+    .soon h2 { color: #b9b1c9; }
+
+    .tagline {
+      color: var(--text-muted);
+      font-size: 0.94rem;
+      line-height: 1.45;
+    }
+
+    .soon .tagline { color: #9d94b3; }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.1rem;
+    }
+
+    .chips span {
+      font-size: 0.74rem;
+      color: #cfc5dc;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.28rem 0.55rem;
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .soon .chips span { color: #8d84a1; border-color: #4a4160; }
+
+    .card-foot {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding-top: 0.9rem;
+      border-top: 1px solid rgba(58, 50, 79, 0.8);
+    }
+
+    .soon .card-foot { border-top-color: #3a324f; }
+
+    .host-note {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .soon .host-note { color: #7d7494; }
+
+    .how {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 1rem;
+      margin-top: 1.6rem;
+    }
+
+    .how-step {
+      display: flex;
+      gap: 0.8rem;
+      align-items: flex-start;
+      background: rgba(27, 23, 38, 0.6);
+      border: 1px solid rgba(58, 50, 79, 0.8);
+      border-radius: 14px;
+      padding: 1rem 1.1rem;
+    }
+
+    .how-step .num {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      border-radius: 50%;
+      border: 1px solid var(--border-gold);
+      color: var(--gold);
+      font-weight: 700;
+      font-size: 0.85rem;
+    }
+
+    .how-step h3 {
+      font-size: 0.95rem;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+    }
+
+    .how-step p {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    footer {
+      border-top: 1px solid rgba(201, 162, 75, 0.16);
+      padding: 1.1rem 1.6rem 1.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.2rem;
+      align-items: center;
+      justify-content: space-between;
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    footer .strong { color: #cfc5dc; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 1.4rem;
+      transform: translateX(-50%);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-gold);
+      color: var(--text);
+      border-radius: 12px;
+      padding: 0.75rem 1.1rem;
+      font-size: 0.9rem;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+      z-index: 50;
+    }
+
+    .toast.hidden { display: none; }
+
+    @media (max-width: 560px) {
+      .topbar { padding: 0.9rem 1rem; }
+      .brand { font-size: 0.72rem; }
+      .brand .muted { display: none; }
+      .host-chip { display: none; }
+      .hero { padding: 1.6rem 1rem 1.2rem; }
+      .game-card { padding: 1.15rem; }
+      .card-foot { flex-direction: column; align-items: stretch; }
+      .card-foot .btn { width: 100%; }
+      .how-step { padding: 0.9rem; }
+      footer { padding: 1rem; font-size: 0.76rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 11l9-7 9 7" />
+            <path d="M5.5 10v10h13V10" />
+            <path d="M9.5 20v-6h5v6" />
+            <path d="M12 6.2V4" />
+            <path d="M7 13h.01M17 13h.01" />
+          </svg>
+        </span>
+        Alfred OS
+        <span class="sep">/</span>
+        <span class="muted">Games</span>
+      </div>
+      <div class="top-right">
+        <span class="host-chip"><span class="dot"></span> Host 192.168.1.99</span>
+        <span class="mockup-pill">Local LAN</span>
+      </div>
+    </header>
+
+    <main class="hero">
+      <p class="eyebrow">Local-network game hub</p>
+      <h1>Choose your game</h1>
+      <p class="lede">Pick a title, host it on this screen, and let your phones join by room code. No accounts, no installs.</p>
+
+      <svg class="ornament" viewBox="0 0 120 28" fill="none" aria-hidden="true">
+        <path d="M1 14h38l7-7 7 14 7-14 7 14 7-7 38 0" stroke="#c9a24b" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+        <path d="M60 3v22" stroke="#c9a24b" stroke-width="1.4" stroke-linecap="round" opacity="0.5"/>
+      </svg>
+
+      <section class="games" aria-label="Games">
+        <article class="game-card live" data-game="cluedo">
+          <div class="card-top">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 11l9-7 9 7" />
+                <path d="M5.5 10v10h13V10" />
+                <path d="M9.5 20v-6h5v6" />
+                <circle cx="10.5" cy="10.5" r="2.2" />
+                <path d="M12.2 12.2 14.5 14.5" />
+              </svg>
+            </div>
+            <span class="badge live">Live</span>
+          </div>
+          <h2>Cluedo Local</h2>
+          <p class="tagline">Classic Tudor Mansion deduction. Host the board on this screen; phones hold their own private cards.</p>
+          <div class="chips">
+            <span>3–6 players</span>
+            <span>PC bots</span>
+            <span>Phones join</span>
+          </div>
+          <div class="card-foot">
+            <span class="host-note">Host here · phones scan the QR or enter the code</span>
+            <a class="btn btn-primary" href="/host/" data-open="cluedo">Open Cluedo →</a>
+          </div>
+        </article>
+
+        <article class="game-card live" data-game="scrabble">
+          <div class="card-top">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="1.2" />
+                <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.2" />
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.2" />
+                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.2" />
+                <path d="M6.7 6.7h2.4M6.7 9.2h2.4M16.7 16.7h2.4M16.7 19.2h2.4" />
+              </svg>
+            </div>
+            <span class="badge live">Live</span>
+          </div>
+          <h2>ScrabbleTV</h2>
+          <p class="tagline">A 15×15 word board for 2–4 players. Host on the screen, private racks on your phone, optional PC bots.</p>
+          <div class="chips">
+            <span>2–4 players</span>
+            <span>PC bots</span>
+            <span>Phones join</span>
+          </div>
+          <div class="card-foot">
+            <span class="host-note">Host on port 8796 · phones join by QR or code</span>
+            <a class="btn btn-primary" href="http://192.168.1.99:8796/host" data-open="scrabble">Open ScrabbleTV →</a>
+          </div>
+        </article>
+
+        <article class="game-card soon" data-game="checkers">
+          <div class="card-top">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="8" />
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+              </svg>
+            </div>
+            <span class="badge soon">Soon</span>
+          </div>
+          <h2>Checkers</h2>
+          <p class="tagline">A two-player board game for the LAN, with the same phone-join flow.</p>
+          <div class="chips"><span>2 players</span><span>Local</span></div>
+          <div class="card-foot">
+            <span class="host-note">Placeholder for the next title</span>
+            <button class="btn btn-secondary" type="button" data-soon="Checkers">Coming soon</button>
+          </div>
+        </article>
+
+        <article class="game-card soon" data-game="trivia">
+          <div class="card-top">
+            <div class="icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 5h16v11H9l-5 4V5z" />
+                <path d="M8 9h8M8 12.5h5" />
+              </svg>
+            </div>
+            <span class="badge soon">Soon</span>
+          </div>
+          <h2>Trivia</h2>
+          <p class="tagline">A host-led quiz where each phone gets its own private board.</p>
+          <div class="chips"><span>Multiplayer</span><span>Host screen</span></div>
+          <div class="card-foot">
+            <span class="host-note">Placeholder for another title</span>
+            <button class="btn btn-secondary" type="button" data-soon="Trivia">Coming soon</button>
+          </div>
+        </article>
+      </section>
+
+      <section class="how" aria-label="How it works">
+        <div class="how-step">
+          <span class="num">1</span>
+          <div>
+            <h3>Pick a game</h3>
+            <p>Choose Cluedo or ScrabbleTV now, or another title once it is added.</p>
+          </div>
+        </div>
+        <div class="how-step">
+          <span class="num">2</span>
+          <div>
+            <h3>Host on this screen</h3>
+            <p>Start the room, add PC bots, and set the pace.</p>
+          </div>
+        </div>
+        <div class="how-step">
+          <span class="num">3</span>
+          <div>
+            <h3>Phones join</h3>
+            <p>Scan the QR code or type the 4-letter room code.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span><span class="strong">Alfred LAN</span> · 192.168.1.99 · No accounts</span>
+      <span>Game hub · Cluedo + ScrabbleTV live · More titles coming</span>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var toast = document.getElementById('toast');
+      var timer = null;
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.remove('hidden');
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          toast.classList.add('hidden');
+        }, 2600);
+      }
+
+      var scrabbleHost = 'http://' + location.hostname + ':8796/host';
+
+      document.querySelectorAll('[data-open="cluedo"]').forEach(function (link) {
+        link.addEventListener('click', function () {
+          showToast('Opening Cluedo…');
+          setTimeout(function () {
+            window.location.href = '/host/';
+          }, 350);
+        });
+      });
+
+      document.querySelectorAll('[data-open="scrabble"]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          showToast('Opening ScrabbleTV…');
+          setTimeout(function () {
+            window.location.href = scrabbleHost;
+          }, 350);
+        });
+      });
+
+      document.querySelectorAll('[data-soon]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          showToast(btn.getAttribute('data-soon') + ' is coming soon.');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

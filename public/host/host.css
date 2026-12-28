@@ -722,3 +722,29 @@ html, body {
   from { transform: scale(0.84) translateY(10px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
+
+/* --- Shortcut back to the Alfred OS game hub --- */
+.hub-shortcut {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(27, 23, 38, 0.92);
+  border: 1px solid var(--border-gold);
+  color: var(--gold);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.hub-shortcut:hover {
+  border-color: var(--gold);
+  background: rgba(228, 191, 106, 0.12);
+}

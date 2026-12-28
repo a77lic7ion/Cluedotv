@@ -99,10 +99,13 @@ const io = new Server(server, {
 
 // Static assets
 const publicDir = path.join(__dirname, '..', 'public');
-app.get('/', (_req, res) => res.redirect('/host'));
+app.get('/', (_req, res) => res.sendFile(path.join(publicDir, 'games', 'index.html')));
+app.get('/games', (_req, res) => res.sendFile(path.join(publicDir, 'games', 'index.html')));
+app.get('/games/', (_req, res) => res.sendFile(path.join(publicDir, 'games', 'index.html')));
 app.get('/host', (_req, res) => res.sendFile(path.join(publicDir, 'host', 'index.html')));
 app.get('/play', (_req, res) => res.sendFile(path.join(publicDir, 'play', 'index.html')));
 app.use('/shared', express.static(path.join(publicDir, 'shared')));
+app.use('/games', express.static(path.join(publicDir, 'games')));
 app.use('/host', express.static(path.join(publicDir, 'host')));
 app.use('/play', express.static(path.join(publicDir, 'play')));
 
