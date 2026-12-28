@@ -60,6 +60,20 @@ class CluedoGame {
     this.isFallbackMove = false;
     this.currentAction = null;  // single latest public action banner (NO history feed!)
 
+    // Host presentation pacing: 1 = slow/readable, 2 = faster, 3 = fastest.
+    // Pacing constants in server/index.js and public/host/host.js divide by this.
+    this.speed = 1;
+
+    // Public cartoon speech/thought bubbles, keyed by playerId. Text is always
+    // derived from public actions only (never hands, matching cards or envelope).
+    this.speechSeq = 0;
+    this.speech = new Map();    // playerId -> { id, text, kind }
+
+    // Latest public action event for host animations (pawn hops, accusation
+    // spotlight, pacing). Never contains private cards or the solution.
+    this.eventSeq = 0;
+    this.lastEvent = null;
+
     // Suggestion / disprove state
     this.pendingDisprove = null;     // { suggesterId, disproverId, matchingCardIds, passedIds, suggestion }
     this.pendingRevealedCard = null; // { suggesterId, disproverId, cardId } (cleared when ack'd)
@@ -81,10 +95,10 @@ class CluedoGame {
   }
 
   addOrReconnectPlayer({ name, suspectId, sessionToken }) {
-    // Attempt reconnect first
+    // Attempt reconnect first (bots have no login token and can never be resumed).
     if (sessionToken) {
       for (const player of this.players.values()) {
-        if (player.sessionToken === sessionToken) {
+        if (!player.isBot && player.sessionToken === sessionToken) {
           player.connected = true;
           return { player, reconnected: true };
         }
@@ -146,7 +160,7 @@ class CluedoGame {
     const playerId = crypto.randomUUID();
     const player = {
       id: playerId,
-      sessionToken: `bot-${playerId}`,
+      sessionToken: null, // PCs are driven by the server and cannot be resumed as a phone
       name: `Bot ${shortLabel}`,
       suspectId: available.id,
       connected: true,
@@ -170,6 +184,7 @@ class CluedoGame {
       return { error: { code: 'NOT_A_BOT', message: 'Player is not a bot.' } };
     }
     this.players.delete(playerId);
+    this.speech.delete(playerId);
     return { ok: true };
   }
 
@@ -192,6 +207,9 @@ class CluedoGame {
     this.pendingDisprove = null;
     this.pendingRevealedCard = null;
     this.lastDisprovePublic = null;
+    this.eventSeq = 0;
+    this.lastEvent = null;
+    this.speech.clear();
 
     // Canonical turn order: Scarlett -> Mustard -> White -> Green -> Peacock -> Plum
     this.turnOrder = SUSPECTS
@@ -243,6 +261,7 @@ class CluedoGame {
     this.phase = PHASES.AWAIT_ACTION;
     const active = this.getCurrentPlayer();
     this.setCurrentAction(`${active.name} (${SUSPECTS_BY_ID[active.suspectId].name}) starts the game.`);
+    this.setSpeech(active.id, "I'll start the investigation!", 'thought');
     return { ok: true };
   }
 
@@ -261,6 +280,10 @@ class CluedoGame {
     this.lastDisprovePublic = null;
     this.winnerId = null;
     this.currentAction = null;
+    this.lastEvent = null;
+    this.eventSeq = 0;
+    this.speech.clear();
+    // Note: host-chosen game speed intentionally persists across new deals.
     for (const p of this.players.values()) {
       p.hand = [];
       p.eliminated = false;
@@ -279,6 +302,32 @@ class CluedoGame {
 
   setCurrentAction(text, meta = {}) {
     this.currentAction = { text, timestamp: Date.now(), ...meta };
+  }
+
+  setSpeed(speed) {
+    const n = Number(speed);
+    if (!Number.isInteger(n) || n < 1 || n > 3) {
+      return { error: { code: 'INVALID_SPEED', message: 'Speed must be 1, 2 or 3.' } };
+    }
+    this.speed = n;
+    return { ok: true, speed: n };
+  }
+
+  /** Record a public thought/speech bubble for a player (latest bubble per player). */
+  setSpeech(playerId, text, kind = 'thought') {
+    if (!playerId || !this.players.has(playerId) || !text) return;
+    this.speechSeq += 1;
+    this.speech.set(playerId, { id: this.speechSeq, text: String(text), kind });
+  }
+
+  /**
+   * Record the latest public action event. Used by the host for animation and
+   * pacing only; must never include private cards, hands, or the envelope.
+   */
+  recordEvent(type, data = {}) {
+    this.eventSeq += 1;
+    this.lastEvent = { id: this.eventSeq, type, at: Date.now(), ...data };
+    return this.lastEvent;
   }
 
   assertActivePlayer(playerId) {
@@ -366,15 +415,20 @@ class CluedoGame {
       if (this.movedBySuggestion[player.suspectId] && startPos.type === 'room') {
         this.phase = PHASES.MAY_SUGGEST;
         this.setCurrentAction(`${player.name} rolled ${this.rollTotal} but is blocked — may suggest.`);
+        this.setSpeech(playerId, "Blocked?! Well, I can still make a suggestion...", 'thought');
       } else {
         this.phase = PHASES.POST_SUGGEST;
         this.setCurrentAction(`${player.name} rolled ${this.rollTotal} but all exits are blocked.`);
+        this.setSpeech(playerId, "Blocked at every turn... nothing for it.", 'thought');
       }
+      this.recordEvent('roll', { playerId, suspectId: player.suspectId, rollTotal: this.rollTotal, blocked: true });
       return { ok: true, dice: this.dice, destinations: [], isFallback: false };
     }
 
     this.phase = PHASES.MOVING;
     this.setCurrentAction(`${player.name} rolled ${d1} + ${d2} = ${this.rollTotal}.`);
+    this.setSpeech(playerId, `${this.rollTotal} steps... let's see where I can go!`, 'thought');
+    this.recordEvent('roll', { playerId, suspectId: player.suspectId, rollTotal: this.rollTotal, blocked: false });
     return { ok: true, dice: this.dice, destinations, isFallback };
   }
 
@@ -397,6 +451,7 @@ class CluedoGame {
       this.movedBySuggestion[player.suspectId] = false;
       this.phase = PHASES.MAY_SUGGEST;
       this.setCurrentAction(`${player.name} entered the ${ROOMS_BY_ID[dest.roomId].name}.`);
+      this.setSpeech(playerId, `Into the ${ROOMS_BY_ID[dest.roomId].name} I go!`, 'thought');
     } else {
       this.suspectPositions[player.suspectId] = { type: 'corridor', x: dest.x, y: dest.y };
       // Stepping out into corridor clears room camping lock
@@ -404,10 +459,24 @@ class CluedoGame {
       this.movedBySuggestion[player.suspectId] = false;
       this.phase = PHASES.POST_SUGGEST;
       this.setCurrentAction(`${player.name} moved to a corridor square.`);
+      this.setSpeech(playerId, 'Just passing through...', 'thought');
     }
 
     this.validMoves = [];
     this.isFallbackMove = false;
+    this.recordEvent('move', {
+      playerId,
+      suspectId: player.suspectId,
+      path: dest.path.map((step) => ({ ...step })),
+      destination: {
+        id: dest.id,
+        type: dest.type,
+        x: dest.x,
+        y: dest.y,
+        roomId: dest.roomId,
+        steps: dest.steps,
+      },
+    });
     return { ok: true, destination: dest };
   }
 
@@ -428,6 +497,13 @@ class CluedoGame {
     this.movedBySuggestion[player.suspectId] = false;
     this.phase = PHASES.MAY_SUGGEST;
     this.setCurrentAction(`${player.name} took the secret passage to the ${ROOMS_BY_ID[toRoomId].name}.`);
+    this.setSpeech(playerId, "A secret passage? Don't mind if I do!", 'thought');
+    this.recordEvent('secret_passage', {
+      playerId,
+      suspectId: player.suspectId,
+      fromRoomId,
+      toRoomId,
+    });
     return { ok: true, fromRoomId, toRoomId };
   }
 
@@ -444,6 +520,8 @@ class CluedoGame {
     this.phase = PHASES.MAY_SUGGEST;
     const roomId = this.suspectPositions[player.suspectId].roomId;
     this.setCurrentAction(`${player.name} stays in the ${ROOMS_BY_ID[roomId].name} to make a suggestion.`);
+    this.setSpeech(playerId, "I'm staying right here to make a suggestion.", 'thought');
+    this.recordEvent('stay', { playerId, suspectId: player.suspectId, roomId });
     return { ok: true, roomId };
   }
 
@@ -481,8 +559,10 @@ class CluedoGame {
     const suspectName = SUSPECTS_BY_ID[suspectId].name;
     const weaponName = WEAPONS_BY_ID[weaponId].name;
     const roomName = ROOMS_BY_ID[roomId].name;
+    this.setSpeech(playerId, `I suggest ${suspectName} with the ${weaponName} in the ${roomName}!`, 'suggestion');
 
-    // Check players clockwise starting on suggester's left (including eliminated players)
+    // Check players clockwise starting on the suggester's left, including eliminated
+    // players. A wrong accuser takes no more turns but still disproves.
     const suggestedCardIds = [suspectId, weaponId, roomId];
     const passedIds = [];
     let disprover = null;
@@ -515,6 +595,13 @@ class CluedoGame {
         `${player.name} suggests ${suspectName} with the ${weaponName} in the ${roomName}. Waiting on ${disprover.name} to show a card.`,
         { type: 'suggestion', suggestion, suggesterId: player.id, passedIds, waitingOnId: disprover.id }
       );
+      this.recordEvent('suggestion', {
+        playerId,
+        suspectId,
+        weaponId,
+        roomId,
+        disproverId: disprover.id,
+      });
       return {
         ok: true,
         suggestion,
@@ -537,6 +624,14 @@ class CluedoGame {
       `${player.name} suggested ${suspectName} with the ${weaponName} in the ${roomName}. Nobody could disprove it!`,
       { type: 'disprove_none', suggestion, suggesterId: player.id, passedIds }
     );
+    this.setSpeech(playerId, `Nobody can disprove ${suspectName} with the ${weaponName} in the ${roomName}?!`, 'thought');
+    this.recordEvent('suggestion', {
+      playerId,
+      suspectId,
+      weaponId,
+      roomId,
+      disproverId: null,
+    });
     return {
       ok: true,
       suggestion,
@@ -571,6 +666,15 @@ class CluedoGame {
       `${disprover.name} showed a card to ${suggester.name}.`,
       { type: 'disprove_shown', suggesterId, disproverId, passedIds, suggestion }
     );
+    this.setSpeech(disproverId, 'I can show you one of those!', 'disprove');
+    // Never include the chosen cardId in the public event or speech.
+    this.recordEvent('disprove', {
+      playerId: disproverId,
+      suggesterId,
+      suspectId: suggestion.suspectId,
+      weaponId: suggestion.weaponId,
+      roomId: suggestion.roomId,
+    });
 
     return {
       ok: true,
@@ -616,6 +720,18 @@ class CluedoGame {
         `${player.name} solved the murder! ${SUSPECTS_BY_ID[suspectId].name} with the ${WEAPONS_BY_ID[weaponId].name} in the ${ROOMS_BY_ID[roomId].name}.`,
         { type: 'game_over', winnerId: player.id }
       );
+      this.setSpeech(playerId, 'I knew it - case closed!', 'accusation');
+      this.recordEvent('accusation', {
+        playerId,
+        suspectId,
+        weaponId,
+        roomId,
+        correct: true,
+        eliminated: false,
+        gameOver: true,
+        noWinner: false,
+        nextPlayerId: null,
+      });
       return { ok: true, correct: true, winnerId: player.id, solution: { ...this.solution } };
     }
 
@@ -624,7 +740,8 @@ class CluedoGame {
     player.eliminated = true;
     player.eliminationResult = {
       accusation: { suspectId, weaponId, roomId },
-      solution: { ...this.solution },
+      // The envelope itself is never stored on the player record; it is sent only as the
+      // dedicated accusation:result event (now and again on reconnect).
     };
 
     const pos = this.suspectPositions[player.suspectId];
@@ -652,6 +769,18 @@ class CluedoGame {
         `${player.name}'s accusation was wrong. No players remain — game over with no winner.`,
         { type: 'game_over', winnerId: null }
       );
+      this.setSpeech(playerId, "No... that can't be right!", 'accusation');
+      this.recordEvent('accusation', {
+        playerId,
+        suspectId,
+        weaponId,
+        roomId,
+        correct: false,
+        eliminated: true,
+        gameOver: true,
+        noWinner: true,
+        nextPlayerId: null,
+      });
       return { ok: true, correct: false, gameOver: true, winnerId: null, solution: { ...this.solution } };
     }
 
@@ -661,6 +790,18 @@ class CluedoGame {
       `${player.name}'s accusation was wrong and they are eliminated. It is now ${next.name}'s turn.`,
       { type: 'accusation_wrong', playerId: player.id }
     );
+    this.setSpeech(playerId, "No... that can't be right!", 'accusation');
+    this.recordEvent('accusation', {
+      playerId,
+      suspectId,
+      weaponId,
+      roomId,
+      correct: false,
+      eliminated: true,
+      gameOver: false,
+      noWinner: false,
+      nextPlayerId: next.id,
+    });
     return { ok: true, correct: false, gameOver: false, solution: { ...this.solution } };
   }
 
@@ -677,10 +818,12 @@ class CluedoGame {
     this.dice = null;
     this.rollTotal = null;
     this.isFallbackMove = false;
+    this.setSpeech(playerId, "That's my turn - over to you!", 'thought');
     this.advanceToNextActivePlayer();
 
     const next = this.getCurrentPlayer();
     this.setCurrentAction(`It is now ${next.name} (${SUSPECTS_BY_ID[next.suspectId].name})'s turn.`);
+    this.recordEvent('turn_end', { playerId, nextPlayerId: next.id });
     return { ok: true, nextPlayerId: next.id };
   }
 
@@ -730,6 +873,17 @@ class CluedoGame {
         : [],
       isFallbackMove: this.isFallbackMove,
       currentAction: this.currentAction,
+      speed: this.speed,
+      lastEvent: this.lastEvent
+        ? {
+            ...this.lastEvent,
+            ...(this.lastEvent.path ? { path: this.lastEvent.path.map((step) => ({ ...step })) } : {}),
+            ...(this.lastEvent.destination ? { destination: { ...this.lastEvent.destination } } : {}),
+          }
+        : null,
+      speech: [...this.speech.entries()]
+        .filter(([playerId]) => this.players.has(playerId))
+        .map(([playerId, sp]) => ({ playerId, id: sp.id, text: sp.text, kind: sp.kind })),
       disproveStatus: this.phase === PHASES.DISPROVING && this.pendingDisprove
         ? {
             suggesterId: this.pendingDisprove.suggesterId,
@@ -739,8 +893,8 @@ class CluedoGame {
           }
         : null,
       winnerId: this.winnerId,
-      // Envelope ONLY included when GAME_OVER
-      solution: this.phase === PHASES.GAME_OVER ? this.solution : null,
+      // `solution` is deliberately never part of public state. It is sent only in
+      // `game:over` (and to a wrong accuser in `accusation:result`).
     };
   }
 
@@ -798,7 +952,11 @@ class CluedoGame {
         : [],
       pendingDisprove: pendingDisproveForMe,
       pendingReveal: pendingRevealForMe,
-      eliminationResult: p.eliminationResult, // Includes solution ONLY for wrong accuser
+      // Reconnect metadata only. The envelope itself is never part of private state; it is
+      // sent exclusively through `accusation:result` (to the wrong accuser) and `game:over`.
+      eliminationResult: p.eliminationResult
+        ? { accusation: { ...p.eliminationResult.accusation } }
+        : null,
     };
   }
 }

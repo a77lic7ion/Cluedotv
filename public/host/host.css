@@ -162,6 +162,8 @@ html, body {
 .lobby-actions {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 0.8rem;
   margin-top: 0.5rem;
 }
@@ -176,6 +178,7 @@ html, body {
 }
 
 .board-stage {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -199,17 +202,24 @@ html, body {
   flex-direction: column;
   gap: 10px;
   padding: 4px 4px 4px 12px;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 .sidebar-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 8px 12px;
+}
+
+.top-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .mini-room {
@@ -311,7 +321,7 @@ html, body {
 }
 
 .turn-order-card {
-  flex: 1;
+  flex: 0 0 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -323,7 +333,8 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  overflow: hidden;
+  overflow-y: auto;
+  max-height: 240px;
 }
 
 .turn-item {
@@ -490,4 +501,224 @@ html, body {
   font-family: var(--font-display);
   font-size: 1.2rem;
   font-weight: 700;
+}
+
+/* --- Host actions, rules and confirmations --- */
+
+.sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-actions .btn {
+  width: 100%;
+}
+
+.btn-danger {
+  background: #7f1d1d;
+  color: #fecaca;
+  border: 1px solid #b91c1c;
+  font-weight: 700;
+}
+
+.btn-danger:hover {
+  background: #991b1b;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.rules-card {
+  background: var(--bg-panel);
+  border: 2px solid var(--gold);
+  border-radius: 20px;
+  padding: 2rem 2.4rem;
+  width: min(820px, 100%);
+  max-height: 86vh;
+  overflow: auto;
+  text-align: left;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
+}
+
+.rules-card h2 {
+  font-family: var(--font-display);
+  color: var(--gold);
+  margin: 0 0 0.4rem;
+  font-size: 2rem;
+}
+
+.rules-card h3 {
+  font-family: var(--font-display);
+  color: var(--text);
+  margin: 1.4rem 0 0.4rem;
+  font-size: 1.15rem;
+}
+
+.rules-card p,
+.rules-card li {
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.rules-card ul {
+  margin: 0.4rem 0 0 1.1rem;
+  padding: 0;
+}
+
+.rules-card .rule-close {
+  margin-top: 1.6rem;
+  width: 100%;
+}
+
+
+/* --- Speed controls --- */
+.speed-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.speed-btn {
+  min-width: 30px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text-muted);
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+
+.speed-btn:hover {
+  color: var(--text);
+}
+
+.speed-btn:active {
+  transform: scale(0.94);
+}
+
+.speed-btn.active {
+  background: var(--gold);
+  color: #16110a;
+  box-shadow: 0 1px 6px rgba(228, 191, 106, 0.35);
+}
+
+/* --- Speech bubbles --- */
+.speech-bubble {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: bubblePop 0.18s ease-out both;
+}
+
+@keyframes bubblePop {
+  from { transform: scale(0.6) translateY(4px); opacity: 0; }
+  to { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+/* --- Accusation spotlight --- */
+.accusation-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 26px;
+  pointer-events: none;
+  background: radial-gradient(circle at center, rgba(10, 8, 16, 0.32) 0%, rgba(10, 8, 16, 0.08) 60%, transparent 100%);
+}
+
+.accusation-card {
+  width: min(620px, 94%);
+  padding: 22px 28px 18px;
+  text-align: center;
+  border-radius: 20px;
+  border: 3px solid var(--gold);
+  background: linear-gradient(180deg, rgba(35, 29, 48, 0.98), rgba(18, 14, 26, 0.98));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.82), 0 0 0 6px rgba(228, 191, 106, 0.12);
+  animation: accusationPop 0.28s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.accusation-card.wrong {
+  border-color: #fb7185;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.82), 0 0 0 6px rgba(251, 113, 133, 0.14);
+}
+
+.accusation-card.correct {
+  border-color: #4ade80;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.82), 0 0 0 6px rgba(74, 222, 128, 0.16);
+}
+
+.accusation-kicker {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.26em;
+  color: var(--gold);
+}
+
+.accusation-accuser {
+  margin-top: 6px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.accusation-details {
+  margin: 8px 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.1vw, 1.6rem);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.accusation-result {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.accusation-card.wrong .accusation-result { color: #fda4af; }
+.accusation-card.correct .accusation-result { color: #86efac; }
+
+.accusation-timer {
+  height: 4px;
+  margin-top: 14px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.accusation-timer-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--gold);
+  transform-origin: left center;
+}
+
+.accusation-card.wrong .accusation-timer-fill { background: #fb7185; }
+.accusation-card.correct .accusation-timer-fill { background: #4ade80; }
+
+.accusation-timer-fill.running {
+  animation: accusationTimer var(--hold, 4500ms) linear forwards;
+}
+
+@keyframes accusationTimer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+@keyframes accusationPop {
+  from { transform: scale(0.84) translateY(10px); opacity: 0; }
+  to { transform: none; opacity: 1; }
 }

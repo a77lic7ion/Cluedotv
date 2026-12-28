@@ -97,9 +97,32 @@ html, body {
   background: rgba(228, 191, 106, 0.14);
 }
 
-.suspect-option:disabled {
-  opacity: 0.35;
-  text-decoration: line-through;
+.suspect-option:disabled,
+.suspect-option.taken {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.02);
+  border-style: dashed;
+}
+
+.suspect-option:disabled .badge-dot {
+  opacity: 0.4;
+}
+
+.taken-tag {
+  display: inline-block;
+  margin-left: 0.2rem;
+  padding: 0.05rem 0.32rem;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fecaca;
+  background: rgba(220, 38, 38, 0.25);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  vertical-align: middle;
 }
 
 .btn-block {
@@ -169,6 +192,36 @@ html, body {
   background: var(--gold);
   color: #16110a;
   border-color: var(--gold);
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rules-header-btn {
+  padding: 0.35rem 0.55rem;
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.rules-card {
+  max-width: 560px;
+  max-height: 85vh;
+  overflow: auto;
+  text-align: left;
+}
+
+.rules-card p {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  margin: 0.6rem 0;
+}
+
+.rules-card strong {
+  color: var(--text);
 }
 
 .tab-content {

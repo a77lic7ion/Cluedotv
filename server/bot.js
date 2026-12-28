@@ -3,6 +3,31 @@
 const { SUSPECTS, WEAPONS, ROOMS, PHASES } = require('./constants');
 const { ROOM_CENTERS, SECRET_PASSAGES } = require('./board');
 
+// Public-safe table talk. These lines never mention the bot's hand, other
+// players' cards or the envelope; they only describe the action the bot is
+// about to take, which the table is about to see anyway.
+const FLAVOR_LINES = {
+  roll: [
+    "Let's see what the dice say...",
+    'Come on, lucky dice...',
+    'Where will these dice take me?',
+  ],
+  corridor: [
+    'Just a quick stroll...',
+    'Taking the scenic route...',
+    'Let me check this hallway...',
+  ],
+  end: [
+    "That's all from me for now.",
+    "Nothing more to add - next player!",
+    "I'll end my turn here.",
+  ],
+};
+
+function pickLine(lines) {
+  return lines[Math.floor(Math.random() * lines.length)];
+}
+
 /**
  * Fair, non-cheating Cluedo AI controller.
  * Each bot maintains its own private deduction notebook based ONLY on:
@@ -78,7 +103,7 @@ class BotBrain {
       });
       const cardId = sorted[0];
       this.recordShownTo(suggesterId, cardId);
-      return { type: 'disprove', payload: { cardId } };
+      return { type: 'disprove', payload: { cardId }, thought: 'I can show you one of those!' };
     }
 
     if (player.eliminated) return null;
@@ -91,24 +116,28 @@ class BotBrain {
     if (game.canAccuseNow(player)) {
       const certain = this.getCertainAccusation();
       if (certain) {
-        return { type: 'accuse', payload: certain };
+        return { type: 'accuse', payload: certain, thought: "I've worked it out - time to accuse!" };
       }
     }
 
     // 3. AWAIT_ACTION
     if (game.phase === PHASES.AWAIT_ACTION) {
       if (game.canStayAndSuggest(player)) {
-        return { type: 'stay' };
+        return { type: 'stay', thought: "I'm already in the right room - time to suggest." };
       }
       if (game.canUsePassage(player)) {
         const curRoomId = game.suspectPositions[player.suspectId].roomId;
         const targetRoomId = SECRET_PASSAGES[curRoomId];
+        const targetRoom = ROOMS.find((r) => r.id === targetRoomId);
         // Prefer secret passage if target room is still unknown
         if (!this.seenCards.has(targetRoomId)) {
-          return { type: 'use_passage' };
+          return {
+            type: 'use_passage',
+            thought: `Secret passage to the ${targetRoom ? targetRoom.name : 'next room'}? Don't mind if I do!`,
+          };
         }
       }
-      return { type: 'roll' };
+      return { type: 'roll', thought: pickLine(FLAVOR_LINES.roll) };
     }
 
     // 4. MOVING
@@ -122,7 +151,12 @@ class BotBrain {
         const unknownRoomMoves = roomMoves.filter((m) => !this.seenCards.has(m.roomId));
         const pool = unknownRoomMoves.length > 0 ? unknownRoomMoves : roomMoves;
         const pick = pool[Math.floor(Math.random() * pool.length)];
-        return { type: 'move', payload: { destinationId: pick.id } };
+        const roomName = ROOMS.find((r) => r.id === pick.roomId)?.name || 'room';
+        return {
+          type: 'move',
+          payload: { destinationId: pick.id },
+          thought: `Next stop: the ${roomName}!`,
+        };
       }
 
       // Otherwise pick corridor square closest to nearest unknown room (or any room)
@@ -141,7 +175,11 @@ class BotBrain {
           }
         }
       }
-      return { type: 'move', payload: { destinationId: bestMove.id } };
+      return {
+        type: 'move',
+        payload: { destinationId: bestMove.id },
+        thought: pickLine(FLAVOR_LINES.corridor),
+      };
     }
 
     // 5. MAY_SUGGEST
@@ -155,18 +193,21 @@ class BotBrain {
 
         const suspectPick = suspectPool[Math.floor(Math.random() * suspectPool.length)];
         const weaponPick = weaponPool[Math.floor(Math.random() * weaponPool.length)];
+        const roomId = game.suspectPositions[player.suspectId]?.roomId;
+        const roomName = ROOMS.find((r) => r.id === roomId)?.name || 'this room';
 
         return {
           type: 'suggest',
           payload: { suspectId: suspectPick.id, weaponId: weaponPick.id },
+          thought: `What about ${suspectPick.name} with the ${weaponPick.name} in the ${roomName}?`,
         };
       }
-      return { type: 'end' };
+      return { type: 'end', thought: pickLine(FLAVOR_LINES.end) };
     }
 
     // 6. POST_SUGGEST
     if (game.phase === PHASES.POST_SUGGEST) {
-      return { type: 'end' };
+      return { type: 'end', thought: pickLine(FLAVOR_LINES.end) };
     }
 
     return null;

@@ -19,6 +19,18 @@ let elimModalDismissed = false;
 let showAccuseForm = false;
 let toastTimer = null;
 
+// Join-screen suspect locking (PRD v2 §3.2)
+let suspectsTaken = new Set();
+let roomInfoTimer = null;
+
+// Private modal synchronization state. The envelope is never in state:player;
+// a wrong accuser only learns it from the `accusation:result` event.
+let eliminationSolution = null;
+let shownDisproveKey = null;
+let shownRevealKey = null;
+let dismissedRevealKey = null;
+let lastGameKey = null;
+
 // Elements
 const joinScreen = document.getElementById('join-screen');
 const appScreen = document.getElementById('app-screen');
@@ -63,15 +75,29 @@ const params = new URLSearchParams(window.location.search);
 const queryRoom = (params.get('room') || '').toUpperCase().slice(0, 4);
 if (queryRoom) roomInput.value = queryRoom;
 
-// Render suspect picker on Join screen
+// Render suspect picker on Join screen; taken suspects are locked out.
+function ensureFreeSelection() {
+  if (suspectsTaken.has(selectedSuspectId)) {
+    const free = DEFAULT_SUSPECTS.find((s) => !suspectsTaken.has(s.id));
+    if (free) selectedSuspectId = free.id;
+  }
+}
+
 function renderSuspectPicker() {
+  ensureFreeSelection();
   suspectPicker.innerHTML = '';
   for (const s of DEFAULT_SUSPECTS) {
+    const taken = suspectsTaken.has(s.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'suspect-option' + (selectedSuspectId === s.id ? ' selected' : '');
-    btn.innerHTML = `<span class="badge-dot" style="background:${s.color}"></span><span>${s.name}</span>`;
+    btn.disabled = taken;
+    btn.setAttribute('aria-pressed', selectedSuspectId === s.id ? 'true' : 'false');
+    btn.className = 'suspect-option'
+      + (selectedSuspectId === s.id && !taken ? ' selected' : '')
+      + (taken ? ' taken' : '');
+    btn.innerHTML = `<span class="badge-dot" style="background:${s.color}"></span><span>${s.name}${taken ? ' <em class="taken-tag">Taken</em>' : ''}</span>`;
     btn.addEventListener('click', () => {
+      if (taken) return;
       selectedSuspectId = s.id;
       renderSuspectPicker();
     });
@@ -80,16 +106,43 @@ function renderSuspectPicker() {
 }
 renderSuspectPicker();
 
+function refreshRoomInfo() {
+  const code = roomInput.value.toUpperCase().trim();
+  if (!/^[A-Z]{4}$/.test(code)) {
+    if (suspectsTaken.size > 0) {
+      suspectsTaken = new Set();
+      renderSuspectPicker();
+    }
+    return;
+  }
+  socket.emit('room:info', { roomCode: code }, (res) => {
+    if (roomInput.value.toUpperCase().trim() !== code) return;
+    suspectsTaken = new Set(res && res.ok ? res.takenSuspects || [] : []);
+    renderSuspectPicker();
+  });
+}
+
+roomInput.addEventListener('input', () => {
+  clearTimeout(roomInfoTimer);
+  roomInfoTimer = setTimeout(refreshRoomInfo, 180);
+});
+roomInput.addEventListener('blur', () => {
+  clearTimeout(roomInfoTimer);
+  refreshRoomInfo();
+});
+
 // Auto-reconnect if saved session exists for this room
 const savedRoom = localStorage.getItem('cluedo_player_room');
 const savedToken = localStorage.getItem('cluedo_player_token');
 const savedName = localStorage.getItem('cluedo_player_name');
 const savedSuspect = localStorage.getItem('cluedo_player_suspect');
 if (savedName) nameInput.value = savedName;
+if (!queryRoom && savedRoom) roomInput.value = savedRoom;
 if (savedSuspect) {
   selectedSuspectId = savedSuspect;
   renderSuspectPicker();
 }
+refreshRoomInfo();
 
 if (savedRoom && savedToken && (!queryRoom || queryRoom === savedRoom)) {
   socket.emit('player:join', {
@@ -118,8 +171,10 @@ joinForm.addEventListener('submit', (e) => {
     if (!res || !res.ok) {
       joinError.textContent = res?.error || 'Could not join room.';
       joinError.classList.remove('hidden');
+      refreshRoomInfo(); // e.g. someone else just took that suspect
       return;
     }
+    joinError.classList.add('hidden');
     localStorage.setItem('cluedo_player_room', res.roomCode);
     localStorage.setItem('cluedo_player_token', res.sessionToken);
     localStorage.setItem('cluedo_player_name', res.name);
@@ -151,6 +206,7 @@ peekToggle.addEventListener('click', () => {
 });
 
 revealAckBtn.addEventListener('click', () => {
+  if (shownRevealKey) dismissedRevealKey = shownRevealKey;
   modalReveal.classList.add('hidden');
   socket.emit('disprove:ack');
 });
@@ -158,6 +214,16 @@ revealAckBtn.addEventListener('click', () => {
 elimCloseBtn.addEventListener('click', () => {
   elimModalDismissed = true;
   modalEliminated.classList.add('hidden');
+});
+
+const rulesBtn = document.getElementById('rules-btn');
+const rulesModal = document.getElementById('rules-modal');
+const rulesCloseBtn = document.getElementById('rules-close-btn');
+
+rulesBtn.addEventListener('click', () => rulesModal.classList.remove('hidden'));
+rulesCloseBtn.addEventListener('click', () => rulesModal.classList.add('hidden'));
+rulesModal.addEventListener('click', (event) => {
+  if (event.target === rulesModal) rulesModal.classList.add('hidden');
 });
 
 // Socket listeners
@@ -172,18 +238,58 @@ socket.on('state:player', (state) => {
   render();
 });
 
-socket.on('disprove:request', (payload) => {
+function resetPrivateUi() {
+  cardsRevealed = false;
+  elimModalDismissed = false;
+  eliminationSolution = null;
+  showAccuseForm = false;
+  shownDisproveKey = null;
+  shownRevealKey = null;
+  dismissedRevealKey = null;
+  modalDisprove.classList.add('hidden');
+  modalReveal.classList.add('hidden');
+  modalEliminated.classList.add('hidden');
+  renderCards();
+}
+
+function revealKeyFromPayload(payload) {
+  return `${payload?.disproverId || ''}|${payload?.card?.id || ''}`;
+}
+
+function disproveKey(payload) {
+  const sg = payload?.suggestion || {};
+  const cards = (payload?.matchingCards || []).map((c) => c.id).sort().join(',');
+  return `${payload?.suggesterId || ''}|${sg.suspectId || ''}|${sg.weaponId || ''}|${sg.roomId || ''}|${cards}`;
+}
+
+function handleDisproveRequest(payload) {
+  const key = disproveKey(payload);
+  if (shownDisproveKey === key && !modalDisprove.classList.contains('hidden')) return;
+  shownDisproveKey = key;
   showDisproveModal(payload);
+}
+
+function handleReveal(payload) {
+  const key = revealKeyFromPayload(payload);
+  dismissedRevealKey = null;
+  if (shownRevealKey === key && !modalReveal.classList.contains('hidden')) return;
+  shownRevealKey = key;
+  showRevealModal(payload);
+}
+
+socket.on('disprove:request', (payload) => {
+  handleDisproveRequest(payload);
 });
 
 socket.on('disprove:revealed', (payload) => {
-  showRevealModal(payload);
+  handleReveal(payload);
 });
 
 socket.on('accusation:result', (payload) => {
-  if (!payload.correct) {
+  if (payload && !payload.correct && payload.solution) {
+    eliminationSolution = payload.solution;
     elimModalDismissed = false;
-    showEliminatedModal(payload.solution);
+    if (publicState) showEliminatedModal(eliminationSolution);
   }
 });
 
@@ -197,6 +303,13 @@ function render() {
   if (!publicState || !privateState) return;
   const pub = publicState;
   const priv = privateState;
+
+  // A new game (or return to lobby) clears all per-game private UI state.
+  const gameKey = pub.gameId || 'LOBBY';
+  if (gameKey !== lastGameKey) {
+    lastGameKey = gameKey;
+    resetPrivateUi();
+  }
 
   const mySus = pub.suspects.find((s) => s.id === priv.suspectId);
   myDot.style.background = mySus?.color || '#fff';
@@ -214,7 +327,10 @@ function render() {
     } else if (loc?.type === 'corridor') {
       myLocationLabel.textContent = `Corridor (${loc.x}, ${loc.y})`;
     }
-    if (priv.eliminated) {
+    if (pub.phase === 'GAME_OVER') {
+      turnPill.textContent = 'Game Over';
+      turnPill.classList.remove('mine');
+    } else if (priv.eliminated) {
       turnPill.textContent = 'Eliminated';
       turnPill.classList.remove('mine');
     } else if (priv.isActiveTurn) {
@@ -231,19 +347,29 @@ function render() {
   renderCards();
   renderClueSheet(pub, priv);
 
-  // Sync modals from private state on reconnect
-  if (priv.pendingDisprove) {
-    showDisproveModal(priv.pendingDisprove);
-  } else {
+  // Sync private modals from the reconnect snapshot without re-opening a prompt
+  // the player has already answered/dismissed (prevents flicker on state pushes).
+  const pendingDisprove = priv.pendingDisprove;
+  if (pendingDisprove) {
+    const key = disproveKey(pendingDisprove);
+    if (shownDisproveKey !== key) handleDisproveRequest(pendingDisprove);
+  } else if (shownDisproveKey !== null) {
+    shownDisproveKey = null;
     modalDisprove.classList.add('hidden');
   }
 
-  if (priv.pendingReveal) {
-    showRevealModal(priv.pendingReveal);
+  const pendingReveal = priv.pendingReveal;
+  if (pendingReveal) {
+    const key = revealKeyFromPayload(pendingReveal);
+    if (key !== dismissedRevealKey && key !== shownRevealKey) handleReveal(pendingReveal);
+  } else {
+    shownRevealKey = null;
+    dismissedRevealKey = null;
+    modalReveal.classList.add('hidden');
   }
 
-  if (priv.eliminationResult && !elimModalDismissed) {
-    showEliminatedModal(priv.eliminationResult.solution);
+  if (eliminationSolution && !elimModalDismissed && modalEliminated.classList.contains('hidden')) {
+    showEliminatedModal(eliminationSolution);
   }
 }
 

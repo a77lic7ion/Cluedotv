@@ -9,20 +9,74 @@ const { Server } = require('socket.io');
 const QRCode = require('qrcode');
 const { CluedoGame } = require('./game');
 const { BotBrain } = require('./bot');
-const { CARDS_BY_ID, PHASES } = require('./constants');
+const { CARDS_BY_ID, PHASES, SUSPECTS, WEAPONS } = require('./constants');
 
 const PORT = Number(process.env.PORT) || 3000;
 
-function getLocalIPv4() {
-  const ifaces = os.networkInterfaces();
-  for (const name of Object.keys(ifaces)) {
-    for (const iface of ifaces[name] || []) {
-      if (iface.family === 'IPv4' && !iface.internal) {
-        return iface.address;
-      }
+// --- Host presentation pacing -------------------------------------------------
+// `speed` is 1 (slow/readable), 2 (faster) or 3 (fastest). New base delays are
+// 1.5x the previous bot delays, so speed 3 = half those delays = twice as fast
+// as the app was before hop/thought pacing was added. Host animation constants
+// in public/host/host.js mirror HOP_BASE_MS and ACCUSATION_HOLD_MS.
+const HOP_BASE_MS = 420;               // per-square pawn hop at 1x
+const MOVE_LAND_PAUSE_BASE_MS = 650;   // beat after a hop before the next bot action
+const SUGGESTION_READ_BASE_MS = 1000;  // read a suggestion before a bot disproves/ends
+const SUGGESTION_HOLD_BASE_MS = 1200;  // extra hold when nobody could disprove
+const DISPROVE_HOLD_BASE_MS = 1800;    // let the table see who showed a card
+const ACCUSATION_HOLD_BASE_MS = 4500;  // accusation spotlight duration at 1x
+const SECRET_PASSAGE_PAUSE_BASE_MS = 900;
+const BOT_BASE_DELAYS = {
+  MOVING: 1425,     // previous 950ms * 1.5
+  DISPROVING: 1350, // previous 900ms * 1.5
+  DEFAULT: 1125,    // previous 750ms * 1.5
+};
+
+function getBotDelayMs(game) {
+  const speed = game.speed || 1;
+  let base = BOT_BASE_DELAYS.DEFAULT;
+  if (game.phase === PHASES.MOVING) base = BOT_BASE_DELAYS.MOVING;
+  else if (game.phase === PHASES.DISPROVING) base = BOT_BASE_DELAYS.DISPROVING;
+
+  let extra = 0;
+  const ev = game.lastEvent;
+  if (ev) {
+    // Wait for the pawn to finish hopping before anyone (bot or human) acts
+    // again, even if the hop belongs to a human player.
+    if (ev.type === 'move') {
+      const segments = Math.max(0, (ev.path?.length || 1) - 1);
+      extra += segments * HOP_BASE_MS + MOVE_LAND_PAUSE_BASE_MS;
+    } else if (ev.type === 'secret_passage') {
+      extra += SECRET_PASSAGE_PAUSE_BASE_MS;
+    } else if (ev.type === 'suggestion') {
+      extra += SUGGESTION_READ_BASE_MS;
+      if (game.phase === PHASES.POST_SUGGEST) extra += SUGGESTION_HOLD_BASE_MS;
+    } else if (ev.type === 'disprove') {
+      extra += DISPROVE_HOLD_BASE_MS;
+    } else if (ev.type === 'accusation') {
+      extra += ACCUSATION_HOLD_BASE_MS;
     }
   }
-  return 'localhost';
+  return Math.round((base + extra) / speed);
+}
+
+function getLocalIPv4() {
+  const ifaces = os.networkInterfaces();
+  const candidates = [];
+  for (const [name, list] of Object.entries(ifaces)) {
+    for (const iface of list || []) {
+      if (iface.family !== 'IPv4' || iface.internal) continue;
+      let score = 0;
+      if (/^(en|wl|eth|wlan)/i.test(name)) score += 20;
+      if (/tailscale|docker|br-|veth|virbr|tun|tap|zt|wg/i.test(name)) score -= 20;
+      if (/^192\.168\./.test(iface.address)) score += 10;
+      else if (/^10\./.test(iface.address)) score += 6;
+      else if (/^172\.(1[6-9]|2\d|3[01])\./.test(iface.address)) score += 4;
+      if (/^169\.254\./.test(iface.address)) score -= 50;
+      candidates.push({ score, address: iface.address });
+    }
+  }
+  candidates.sort((a, b) => b.score - a.score);
+  return candidates[0]?.address || 'localhost';
 }
 
 function generateRoomCode(existing) {
@@ -62,6 +116,153 @@ function clearBotTimer(room) {
   }
 }
 
+/**
+ * Deterministic legal fallback used if a bot brain ever returns null or an action
+ * is rejected. Uses only public game state and never inspects hands or the envelope.
+ */
+function getBotSafetyAction(game, botId) {
+  if (
+    game.phase === PHASES.DISPROVING &&
+    game.pendingDisprove &&
+    game.pendingDisprove.disproverId === botId
+  ) {
+    const cardId = game.pendingDisprove.matchingCardIds[0];
+    return cardId ? { type: 'disprove', payload: { cardId } } : null;
+  }
+  const active = game.getCurrentPlayer();
+  if (!active || active.id !== botId || active.eliminated) return null;
+
+  if (game.phase === PHASES.AWAIT_ACTION) {
+    if (game.canStayAndSuggest(active)) return { type: 'stay' };
+    if (game.canUsePassage(active)) return { type: 'use_passage' };
+    return { type: 'roll' };
+  }
+  if (game.phase === PHASES.MOVING) {
+    const move = game.validMoves[0];
+    return move ? { type: 'move', payload: { destinationId: move.id } } : null;
+  }
+  if (game.phase === PHASES.MAY_SUGGEST) {
+    if (!game.canSuggestNow(active)) return { type: 'end' };
+    return {
+      type: 'suggest',
+      payload: { suspectId: SUSPECTS[0].id, weaponId: WEAPONS[0].id },
+    };
+  }
+  if (game.phase === PHASES.POST_SUGGEST) return { type: 'end' };
+  return null;
+}
+
+/** Apply one bot action and broadcast on success; returns the game-rule result. */
+function applyBotAction(roomCode, room, botId, action) {
+  const g = room.game;
+
+  function finish(res) {
+    if (res.ok) {
+      if (action.thought) g.setSpeech(botId, action.thought, 'thought');
+      broadcastState(roomCode);
+    }
+    return res;
+  }
+
+  if (action.type === 'roll') {
+    return finish(g.rollDice(botId));
+  }
+  if (action.type === 'move') {
+    return finish(g.move(botId, action.payload?.destinationId));
+  }
+  if (action.type === 'use_passage') {
+    return finish(g.useSecretPassage(botId));
+  }
+  if (action.type === 'stay') {
+    return finish(g.stayAndSuggest(botId));
+  }
+  if (action.type === 'suggest') {
+    const res = g.makeSuggestion(botId, action.payload || {});
+    if (res.ok) {
+      io.to(roomCode).emit('suggestion:made', {
+        suggesterId: botId,
+        suspectId: res.suggestion.suspectId,
+        weaponId: res.suggestion.weaponId,
+        roomId: res.suggestion.roomId,
+      });
+      if (res.disproverId) {
+        const dispSocketId = room.playerSockets.get(res.disproverId);
+        const dispSocket = dispSocketId ? io.sockets.sockets.get(dispSocketId) : null;
+        if (dispSocket) {
+          dispSocket.emit('disprove:request', {
+            suggesterId: botId,
+            suggestion: res.suggestion,
+            matchingCards: res.matchingCardIds.map((cid) => CARDS_BY_ID[cid]),
+          });
+        }
+        io.to(roomCode).emit('disprove:public', {
+          suggesterId: botId,
+          passedIds: res.passedIds,
+          waitingOnId: res.disproverId,
+          shownBy: null,
+          nobodyCouldDisprove: false,
+        });
+      } else {
+        io.to(roomCode).emit('disprove:public', {
+          suggesterId: botId,
+          passedIds: res.passedIds,
+          waitingOnId: null,
+          shownBy: null,
+          nobodyCouldDisprove: true,
+        });
+      }
+      finish(res);
+    }
+    return res;
+  }
+  if (action.type === 'disprove') {
+    const res = g.chooseDisproveCard(botId, action.payload?.cardId);
+    if (res.ok) {
+      // Feed revealed card privately to suggester (human socket OR bot brain)
+      const sugBrain = room.bots.get(res.suggesterId);
+      if (sugBrain) {
+        sugBrain.recordRevealedCard(res.cardId);
+        g.acknowledgeReveal(res.suggesterId);
+      } else {
+        const sugSocketId = room.playerSockets.get(res.suggesterId);
+        const sugSocket = sugSocketId ? io.sockets.sockets.get(sugSocketId) : null;
+        if (sugSocket) {
+          sugSocket.emit('disprove:revealed', {
+            disproverId: res.disproverId,
+            card: CARDS_BY_ID[res.cardId],
+          });
+        }
+      }
+      io.to(roomCode).emit('disprove:public', {
+        suggesterId: res.suggesterId,
+        passedIds: res.passedIds,
+        waitingOnId: null,
+        shownBy: res.disproverId,
+        nobodyCouldDisprove: false,
+      });
+      finish(res);
+    }
+    return res;
+  }
+  if (action.type === 'accuse') {
+    const res = g.makeAccusation(botId, action.payload || {});
+    if (res.ok) {
+      if (res.correct || res.gameOver) {
+        io.to(roomCode).emit('game:over', {
+          winnerId: res.correct ? res.winnerId : null,
+          solution: res.solution,
+        });
+      }
+      finish(res);
+    }
+    return res;
+  }
+  if (action.type === 'end') {
+    return finish(g.endTurn(botId));
+  }
+  return { error: { code: 'UNKNOWN_BOT_ACTION', message: `Unknown bot action "${action.type}".` } };
+}
+
 function scheduleBotStep(roomCode) {
   const room = rooms.get(roomCode);
   if (!room) return;
@@ -85,104 +286,43 @@ function scheduleBotStep(roomCode) {
 
   if (!actingBotId) return;
 
-  const delay = g.phase === PHASES.MOVING ? 950 : g.phase === PHASES.DISPROVING ? 900 : 750;
+  const delay = getBotDelayMs(g);
   room.botTimer = setTimeout(() => {
     room.botTimer = null;
+    const liveRoom = rooms.get(roomCode);
+    if (!liveRoom || liveRoom !== room) return;
     const brain = room.bots.get(actingBotId);
     if (!brain) return;
-    const action = brain.decide(g);
-    if (!action) return;
 
-    if (action.type === 'roll') {
-      const res = g.rollDice(actingBotId);
-      if (res.ok) broadcastState(roomCode);
-    } else if (action.type === 'move') {
-      const res = g.move(actingBotId, action.payload.destinationId);
-      if (res.ok) broadcastState(roomCode);
-    } else if (action.type === 'use_passage') {
-      const res = g.useSecretPassage(actingBotId);
-      if (res.ok) broadcastState(roomCode);
-    } else if (action.type === 'stay') {
-      const res = g.stayAndSuggest(actingBotId);
-      if (res.ok) broadcastState(roomCode);
-    } else if (action.type === 'suggest') {
-      const res = g.makeSuggestion(actingBotId, action.payload);
-      if (res.ok) {
-        io.to(roomCode).emit('suggestion:made', {
-          suggesterId: actingBotId,
-          suspectId: res.suggestion.suspectId,
-          weaponId: res.suggestion.weaponId,
-          roomId: res.suggestion.roomId,
-        });
-        if (res.disproverId) {
-          const dispSocketId = room.playerSockets.get(res.disproverId);
-          const dispSocket = dispSocketId ? io.sockets.sockets.get(dispSocketId) : null;
-          if (dispSocket) {
-            dispSocket.emit('disprove:request', {
-              suggesterId: actingBotId,
-              suggestion: res.suggestion,
-              matchingCards: res.matchingCardIds.map((cid) => CARDS_BY_ID[cid]),
-            });
-          }
-          io.to(roomCode).emit('disprove:public', {
-            suggesterId: actingBotId,
-            passedIds: res.passedIds,
-            waitingOnId: res.disproverId,
-            shownBy: null,
-            nobodyCouldDisprove: false,
-          });
-        } else {
-          io.to(roomCode).emit('disprove:public', {
-            suggesterId: actingBotId,
-            passedIds: res.passedIds,
-            waitingOnId: null,
-            shownBy: null,
-            nobodyCouldDisprove: true,
-          });
-        }
-        broadcastState(roomCode);
+    let action = null;
+    try {
+      action = brain.decide(g);
+    } catch (err) {
+      console.error(`[bot] ${actingBotId} failed to decide in ${g.phase}:`, err);
+    }
+
+    let res = action
+      ? applyBotAction(roomCode, room, actingBotId, action)
+      : { error: { code: 'NO_BOT_ACTION', message: 'Bot decided no action.' } };
+
+    if (!res || res.error) {
+      if (action) {
+        console.warn(
+          `[bot] ${actingBotId} action ${action.type} rejected in ${g.phase}: ` +
+          `${res?.error?.code || 'UNKNOWN'} (${res?.error?.message || 'no message'})`
+        );
       }
-    } else if (action.type === 'disprove') {
-      const res = g.chooseDisproveCard(actingBotId, action.payload.cardId);
-      if (res.ok) {
-        // Feed revealed card privately to suggester (human socket OR bot brain)
-        const sugBrain = room.bots.get(res.suggesterId);
-        if (sugBrain) {
-          sugBrain.recordRevealedCard(res.cardId);
-          g.acknowledgeReveal(res.suggesterId);
-        } else {
-          const sugSocketId = room.playerSockets.get(res.suggesterId);
-          const sugSocket = sugSocketId ? io.sockets.sockets.get(sugSocketId) : null;
-          if (sugSocket) {
-            sugSocket.emit('disprove:revealed', {
-              disproverId: res.disproverId,
-              card: CARDS_BY_ID[res.cardId],
-            });
-          }
-        }
-        io.to(roomCode).emit('disprove:public', {
-          suggesterId: res.suggesterId,
-          passedIds: res.passedIds,
-          waitingOnId: null,
-          shownBy: res.disproverId,
-          nobodyCouldDisprove: false,
-        });
-        broadcastState(roomCode);
+      // Defensive fallback: never let a bot's turn stall the whole table.
+      const fallback = getBotSafetyAction(g, actingBotId);
+      if (fallback) {
+        res = applyBotAction(roomCode, room, actingBotId, fallback);
       }
-    } else if (action.type === 'accuse') {
-      const res = g.makeAccusation(actingBotId, action.payload);
-      if (res.ok) {
-        if (res.correct || res.gameOver) {
-          io.to(roomCode).emit('game:over', {
-            winnerId: res.correct ? res.winnerId : null,
-            solution: res.solution,
-          });
-        }
-        broadcastState(roomCode);
+      if (!res || res.error) {
+        console.error(
+          `[bot] ${actingBotId} could not act in ${g.phase}: ` +
+          `${res?.error?.code || 'UNKNOWN'} (${res?.error?.message || 'no message'})`
+        );
       }
-    } else if (action.type === 'end') {
-      const res = g.endTurn(actingBotId);
-      if (res.ok) broadcastState(roomCode);
     }
   }, delay);
 }
@@ -211,9 +351,23 @@ function broadcastState(roomCode) {
   scheduleBotStep(roomCode);
 }
 
+function getListeningPort() {
+  const address = server.address();
+  if (address && typeof address === 'object' && address.port) return address.port;
+  return PORT;
+}
+
+function emitGameOver(socket, game) {
+  if (game.phase !== PHASES.GAME_OVER || !game.solution) return;
+  socket.emit('game:over', {
+    winnerId: game.winnerId,
+    solution: { ...game.solution },
+  });
+}
+
 async function buildJoinInfo(roomCode) {
   const ip = getLocalIPv4();
-  const joinUrl = `http://${ip}:${PORT}/play?room=${roomCode}`;
+  const joinUrl = `http://${ip}:${getListeningPort()}/play?room=${roomCode}`;
   const qrDataUrl = await QRCode.toDataURL(joinUrl, {
     width: 240,
     margin: 1,
@@ -232,6 +386,35 @@ io.on('connection', (socket) => {
     socket.emit('error', { code, message });
   }
 
+  function detachCurrentSession() {
+    if (!joinedRoomCode) {
+      role = null;
+      playerId = null;
+      return null;
+    }
+    const oldCode = joinedRoomCode;
+    const oldRole = role;
+    const oldPlayerId = playerId;
+    const oldRoom = rooms.get(oldCode);
+    if (oldRoom) {
+      if (oldRole === 'host' && oldRoom.hostSocketId === socket.id) {
+        oldRoom.hostSocketId = null;
+      } else if (
+        oldRole === 'player' &&
+        oldPlayerId &&
+        oldRoom.playerSockets.get(oldPlayerId) === socket.id
+      ) {
+        oldRoom.playerSockets.delete(oldPlayerId);
+        oldRoom.game.setPlayerConnected(oldPlayerId, false);
+      }
+    }
+    socket.leave(oldCode);
+    joinedRoomCode = null;
+    role = null;
+    playerId = null;
+    return oldRoom ? oldCode : null;
+  }
+
   function requirePlayerRoom() {
     if (role !== 'player' || !joinedRoomCode || !playerId) {
       sendError('UNAUTHORIZED', 'Not joined as a player.');
@@ -242,12 +425,34 @@ io.on('connection', (socket) => {
       sendError('ROOM_NOT_FOUND', 'Room no longer exists.');
       return null;
     }
+    if (room.playerSockets.get(playerId) !== socket.id) {
+      sendError('SESSION_REPLACED', 'This player session was resumed elsewhere.');
+      return null;
+    }
+    return room;
+  }
+
+  function requireHostRoom() {
+    if (role !== 'host' || !joinedRoomCode) {
+      sendError('UNAUTHORIZED', 'Only the host can do that.');
+      return null;
+    }
+    const room = rooms.get(joinedRoomCode);
+    if (!room) {
+      sendError('ROOM_NOT_FOUND', 'Room not found.');
+      return null;
+    }
+    if (room.hostSocketId !== socket.id) {
+      sendError('SESSION_REPLACED', 'This host session was resumed elsewhere.');
+      return null;
+    }
     return room;
   }
 
   // --- Host Events ---
 
   socket.on('host:create_room', async (cb) => {
+    const previousCode = detachCurrentSession();
     const code = generateRoomCode(rooms);
     const hostToken = crypto.randomUUID();
     const game = new CluedoGame(code);
@@ -269,6 +474,7 @@ io.on('connection', (socket) => {
     if (typeof cb === 'function') cb(response);
     socket.emit('host:room_created', response);
     broadcastState(code);
+    if (previousCode && previousCode !== code) broadcastState(previousCode);
   });
 
   socket.on('host:resume', async ({ roomCode, hostToken } = {}, cb) => {
@@ -279,43 +485,64 @@ io.on('connection', (socket) => {
       if (typeof cb === 'function') cb({ ok: false });
       return;
     }
-    room.hostSocketId = socket.id;
+
+    const previousCode =
+      joinedRoomCode && !(role === 'host' && joinedRoomCode === code)
+        ? detachCurrentSession()
+        : null;
+
     joinedRoomCode = code;
     role = 'host';
+    playerId = null;
+    const previousHostSocketId = room.hostSocketId;
+    room.hostSocketId = socket.id;
     socket.join(code);
+    if (previousHostSocketId && previousHostSocketId !== socket.id) {
+      const previous = io.sockets.sockets.get(previousHostSocketId);
+      if (previous) previous.disconnect(true);
+    }
 
     const joinInfo = await buildJoinInfo(code);
-    if (typeof cb === 'function') cb({ ok: true, roomCode: code, ...joinInfo });
+    if (typeof cb === 'function') cb({ ok: true, roomCode: code, hostToken, ...joinInfo });
     socket.emit('host:room_created', { roomCode: code, hostToken, ...joinInfo });
     broadcastState(code);
+    emitGameOver(socket, room.game);
+    if (previousCode && previousCode !== code) broadcastState(previousCode);
   });
 
   socket.on('host:add_bot', () => {
-    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can add bots.');
-    const room = rooms.get(joinedRoomCode);
-    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const room = requireHostRoom();
+    if (!room) return;
     const res = room.game.addBot();
     if (res.error) return sendError(res.error.code, res.error.message);
     broadcastState(joinedRoomCode);
   });
 
   socket.on('host:remove_bot', ({ playerId: botId } = {}) => {
-    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can remove bots.');
-    const room = rooms.get(joinedRoomCode);
-    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const room = requireHostRoom();
+    if (!room) return;
     const res = room.game.removeBot(botId);
     if (res.error) return sendError(res.error.code, res.error.message);
     room.bots.delete(botId);
     broadcastState(joinedRoomCode);
   });
 
+  socket.on('host:set_speed', ({ speed } = {}) => {
+    const room = requireHostRoom();
+    if (!room) return;
+    const res = room.game.setSpeed(speed);
+    if (res.error) return sendError(res.error.code, res.error.message);
+    // broadcastState also reschedules any pending bot timer using the new speed.
+    broadcastState(joinedRoomCode);
+  });
+
   socket.on('game:start', () => {
-    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can start.');
-    const room = rooms.get(joinedRoomCode);
-    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const room = requireHostRoom();
+    if (!room) return;
     const res = room.game.startGame();
     if (res.error) return sendError(res.error.code, res.error.message);
     // Initialize non-cheating AI brains for all bots with only their own hand
+    clearBotTimer(room);
     room.bots.clear();
     for (const p of room.game.players.values()) {
       if (p.isBot) {
@@ -328,9 +555,8 @@ io.on('connection', (socket) => {
   });
 
   socket.on('game:reset', () => {
-    if (role !== 'host' || !joinedRoomCode) return sendError('UNAUTHORIZED', 'Only the host can reset.');
-    const room = rooms.get(joinedRoomCode);
-    if (!room) return sendError('ROOM_NOT_FOUND', 'Room not found.');
+    const room = requireHostRoom();
+    if (!room) return;
     clearBotTimer(room);
     room.bots.clear();
     room.game.resetToLobby();
@@ -338,6 +564,26 @@ io.on('connection', (socket) => {
   });
 
   // --- Player Events ---
+
+  socket.on('room:info', ({ roomCode } = {}, cb) => {
+    const code = String(roomCode || '').toUpperCase().trim();
+    const room = rooms.get(code);
+    if (!room) {
+      if (typeof cb === 'function') cb({ ok: false, error: 'Room not found.' });
+      return;
+    }
+    const takenSuspects = [...room.game.players.values()].map((p) => p.suspectId);
+    if (typeof cb === 'function') {
+      cb({
+        ok: true,
+        roomCode: code,
+        takenSuspects,
+        playerCount: room.game.players.size,
+        phase: room.game.phase,
+        canJoin: room.game.phase === PHASES.LOBBY && room.game.players.size < 6,
+      });
+    }
+  });
 
   socket.on('player:join', ({ roomCode, name, suspectId, sessionToken } = {}, cb) => {
     const code = String(roomCode || '').toUpperCase().trim();
@@ -356,11 +602,23 @@ io.on('connection', (socket) => {
     }
 
     const { player, reconnected } = res;
+    const previousCode =
+      joinedRoomCode &&
+      !(role === 'player' && joinedRoomCode === code && playerId === player.id)
+        ? detachCurrentSession()
+        : null;
+
     joinedRoomCode = code;
     role = 'player';
     playerId = player.id;
+    const previousSocketId = room.playerSockets.get(player.id);
     room.playerSockets.set(player.id, socket.id);
+    room.game.setPlayerConnected(player.id, true);
     socket.join(code);
+    if (previousSocketId && previousSocketId !== socket.id) {
+      const previous = io.sockets.sockets.get(previousSocketId);
+      if (previous) previous.disconnect(true);
+    }
 
     const payload = {
       ok: true,
@@ -375,7 +633,8 @@ io.on('connection', (socket) => {
     socket.emit('player:joined', payload);
     broadcastState(code);
 
-    // If reconnecting while a disprove prompt or reveal is pending, also send explicit event
+    // If reconnecting while a disprove prompt, reveal, elimination or game over is pending,
+    // send the explicit private event as well as the full state snapshot above.
     const priv = room.game.getPrivateStateForPlayer(player.id);
     if (priv.pendingDisprove) {
       socket.emit('disprove:request', priv.pendingDisprove);
@@ -383,9 +642,13 @@ io.on('connection', (socket) => {
     if (priv.pendingReveal) {
       socket.emit('disprove:revealed', priv.pendingReveal);
     }
-    if (priv.eliminationResult) {
-      socket.emit('accusation:result', { correct: false, solution: priv.eliminationResult.solution });
+    if (room.game.phase === PHASES.GAME_OVER) {
+      emitGameOver(socket, room.game);
     }
+    if (player.eliminated && room.game.solution) {
+      socket.emit('accusation:result', { correct: false, solution: { ...room.game.solution } });
+    }
+    if (previousCode && previousCode !== code) broadcastState(previousCode);
   });
 
   socket.on('turn:roll', () => {
@@ -567,4 +830,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, server, io, rooms };
+module.exports = { app, server, io, rooms, getBotDelayMs, HOP_BASE_MS, ACCUSATION_HOLD_BASE_MS, BOT_BASE_DELAYS };

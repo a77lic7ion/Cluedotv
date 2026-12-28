@@ -15,30 +15,30 @@ const { ROOMS, SUSPECTS } = require('./constants');
 const BOARD_ROWS = [
   //012345678901234567890123
   '#########.####.#########', // 00: White (9,0), Green (14,0)
-  'KKKKKK...#BBBB#...CCCCCC', // 01: Kitchen, Ballroom alcove, Conservatory
+  'KKKKKK#...BBBB...#CCCCCC', // 01: Kitchen, Ballroom top bay, Conservatory
   'KKKKKK..BBBBBBBB..CCCCCC', // 02
   'KKKKKK..BBBBBBBB..CCCCCC', // 03
   'KKKKKK..BBBBBBBB..CCCCCC', // 04: Conservatory door (18,4)->(18,5)
-  'KKKKKK..BBBBBBBB...CCCCC', // 05: Ballroom doors (8,5)->(7,5), (15,5)->(16,5)
+  'KKKKKK..BBBBBBBB...CCCC#', // 05: Ballroom doors (8,5)->(7,5), (15,5)->(16,5)
   '#KKKKK..BBBBBBBB........', // 06: Kitchen door (4,6)->(4,7), Peacock (23,6)
-  '........BBBBBBBB........', // 07: Ballroom doors (9,7)->(9,8), (14,7)->(14,8)
+  '........BBBBBBBB.......#', // 07: Ballroom doors (9,7)->(9,8), (14,7)->(14,8)
   '#.................IIIIII', // 08: Billiard Room starts row 8
   'DDDDD.............IIIIII', // 09: Dining Room alcove, Billiard door (18,9)->(17,9)
   'DDDDDDDD..XXXXX...IIIIII', // 10: Cellar cols 10..14 rows 10..16
   'DDDDDDDD..XXXXX...IIIIII', // 11
   'DDDDDDDD..XXXXX...IIIIII', // 12: Dining door (7,12)->(8,12), Billiard door (22,12)->(22,13)
-  'DDDDDDDD..XXXXX.........', // 13: Corridor between Billiard & Library
-  'DDDDDDDD..XXXXX..RRRRRRR', // 14: Library door (20,14)->(20,13)
+  'DDDDDDDD..XXXXX........#', // 13: Corridor between Billiard & Library
+  'DDDDDDDD..XXXXX...RRRRR#', // 14: Library door (20,14)->(20,13)
   'DDDDDDDD..XXXXX..RRRRRRR', // 15: Dining door (6,15)->(6,16)
   '#.........XXXXX..RRRRRRR', // 16: Library door (17,16)->(16,16)
   '.................RRRRRRR', // 17: Mustard (0,17)
-  '#........HHHHHH..#RRRRR#', // 18: Hall doors (11,18)->(11,17), (12,18)->(12,17)
+  '#........HHHHHH...RRRRR#', // 18: Hall doors (11,18)->(11,17), (12,18)->(12,17)
   'LLLLLLL..HHHHHH.........', // 19: Lounge door (6,19)->(6,18), Plum (23,19)
-  'LLLLLLL..HHHHHH.........', // 20: Hall door (14,20)->(15,20)
+  'LLLLLLL..HHHHHH........#', // 20: Hall door (14,20)->(15,20)
   'LLLLLLL..HHHHHH..SSSSSSS', // 21: Study door (17,21)->(17,20)
   'LLLLLLL..HHHHHH..SSSSSSS', // 22
   'LLLLLLL..HHHHHH..SSSSSSS', // 23
-  '#######..HHHHHH..SSSSSSS', // 24: Scarlett (7,24)
+  'LLLLLL#.##HHHH##.#SSSSSS', // 24: Scarlett (7,24)
 ];
 
 const WIDTH = 24;
@@ -162,6 +162,26 @@ function getDoorsForRoom(roomId) {
  */
 function verifyBoardIntegrity() {
   const errors = [];
+  const validTiles = new Set(['#', '.', 'X', ...ROOMS.map((r) => r.code)]);
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (!validTiles.has(getTile(x, y))) {
+        errors.push(`Unknown tile '${getTile(x, y)}' at (${x},${y})`);
+      }
+    }
+  }
+  for (const room of ROOMS) {
+    if (!ROOM_CELLS[room.id] || ROOM_CELLS[room.id].length === 0) {
+      errors.push(`Room ${room.id} has no board squares`);
+    }
+  }
+  for (let y = 10; y <= 16; y++) {
+    for (let x = 10; x <= 14; x++) {
+      if (getTile(x, y) !== 'X') {
+        errors.push(`Cellar square (${x},${y}) should be non-walkable 'X', got '${getTile(x, y)}'`);
+      }
+    }
+  }
   if (DOORS.length !== 17) errors.push(`Expected 17 doors, found ${DOORS.length}`);
   for (const door of DOORS) {
     const rTile = getTile(door.rx, door.ry);

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Cluedo — Host Board</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/shared/styles.css" />
   <link rel="stylesheet" href="/host/host.css" />
 </head>
@@ -37,6 +38,11 @@
 
           <div class="lobby-actions">
             <button id="add-bot-btn" class="btn btn-secondary">🤖 + Add PC Bot</button>
+            <div class="speed-controls" role="group" aria-label="Game speed">
+              <button type="button" class="speed-btn" data-speed="1" title="1x — slow and readable" aria-pressed="true">1x</button>
+              <button type="button" class="speed-btn" data-speed="2" title="2x — faster" aria-pressed="false">2x</button>
+              <button type="button" class="speed-btn" data-speed="3" title="3x — fastest (twice the original speed)" aria-pressed="false">3x</button>
+            </div>
             <button id="sound-toggle-lobby" class="btn btn-secondary">🔊 Sound: ON</button>
             <button id="start-btn" class="btn btn-primary" disabled>Start Game</button>
           </div>
@@ -49,6 +55,15 @@
   <div id="game-view" class="host-screen game-view hidden">
     <main class="board-stage">
       <svg id="board-svg" viewBox="0 0 720 750" preserveAspectRatio="xMidYMid meet" aria-label="Cluedo Board"></svg>
+      <div id="accusation-overlay" class="accusation-overlay hidden" aria-live="assertive">
+        <div id="accusation-card" class="accusation-card">
+          <div class="accusation-kicker">ACCUSATION</div>
+          <div id="accusation-accuser" class="accusation-accuser"></div>
+          <div id="accusation-details" class="accusation-details"></div>
+          <div id="accusation-result" class="accusation-result"></div>
+          <div class="accusation-timer"><div id="accusation-timer-fill" class="accusation-timer-fill"></div></div>
+        </div>
+      </div>
     </main>
 
     <aside class="sidebar">
@@ -57,7 +72,14 @@
           <span class="label">ROOM</span>
           <span id="sidebar-room-code" class="mini-code">----</span>
         </div>
-        <button id="sound-toggle-game" class="btn btn-secondary icon-btn" title="Toggle sound">🔊</button>
+        <div class="top-controls">
+          <div class="speed-controls" role="group" aria-label="Game speed">
+            <button type="button" class="speed-btn" data-speed="1" title="1x — slow and readable" aria-pressed="true">1x</button>
+            <button type="button" class="speed-btn" data-speed="2" title="2x — faster" aria-pressed="false">2x</button>
+            <button type="button" class="speed-btn" data-speed="3" title="3x — fastest (twice the original speed)" aria-pressed="false">3x</button>
+          </div>
+          <button id="sound-toggle-game" class="btn btn-secondary icon-btn" title="Toggle sound">🔊</button>
+        </div>
       </div>
 
       <div class="active-card">
@@ -84,6 +106,11 @@
       <div class="turn-order-card">
         <div class="label">TURN ORDER</div>
         <ul id="turn-order-list" class="turn-order-list"></ul>
+      </div>
+
+      <div class="sidebar-actions">
+        <button id="end-game-btn" class="btn btn-danger">⏹ End Game &amp; New Deal</button>
+        <button id="rules-btn" class="btn btn-secondary">📖 Rules</button>
       </div>
 
       <div class="legend-card">
@@ -117,6 +144,69 @@
       </div>
 
       <button id="play-again-btn" class="btn btn-primary">Play Again (New Deal)</button>
+    </div>
+  </div>
+
+  <!-- END GAME CONFIRM -->
+  <div id="endgame-overlay" class="overlay hidden">
+    <div class="gameover-card">
+      <div class="envelope-tag">END GAME</div>
+      <h2>End the current game?</h2>
+      <p class="gameover-subtitle">Everyone returns to the lobby for a new deal. The current game and its progress will be lost.</p>
+      <div class="confirm-actions">
+        <button id="endgame-cancel-btn" class="btn btn-secondary">Keep Playing</button>
+        <button id="endgame-confirm-btn" class="btn btn-danger">End Game &amp; New Deal</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RULES -->
+  <div id="rules-overlay" class="overlay hidden">
+    <div class="rules-card">
+      <div class="envelope-tag">HOW TO PLAY</div>
+      <h2>Classic Cluedo — Tudor Mansion</h2>
+
+      <h3>The object</h3>
+      <p>Someone in Tudor Mansion has been murdered. Work out who did it, with which weapon, in which room. Make one correct accusation and you win. A wrong accusation eliminates you for the rest of the game.</p>
+
+      <h3>Setup</h3>
+      <ul>
+        <li>3–6 players, each takes one suspect: Miss Scarlett, Colonel Mustard, Mrs. White, Reverend Green, Mrs. Peacock or Professor Plum.</li>
+        <li>The 21 cards (6 suspects, 6 weapons, 9 rooms) are shuffled. Three are placed unseen in the envelope — one suspect, one weapon, one room.</li>
+        <li>The other 18 cards are dealt clockwise: 6 each with 3 players, 5-5-4-4 with 4, 4-4-4-3-3 with 5, and 3 each with 6. Keep your hand secret.</li>
+      </ul>
+
+      <h3>Your turn</h3>
+      <ul>
+        <li>Roll 2d6 and move your suspect pawn the exact number shown along the corridors and into rooms. You may not revisit a room or pass through the same corridor twice.</li>
+        <li>If you are in a room with a secret passage, you may take it instead of rolling.</li>
+        <li>Once you are in a room, you may make a suggestion or an accusation.</li>
+      </ul>
+
+      <h3>Making a suggestion</h3>
+      <ul>
+        <li>Name one suspect, one weapon and one room.</li>
+        <li>Starting with the next player clockwise, the first player holding a matching card shows you exactly one matching card privately. Players with no match are passed, and checking stops at the first match.</li>
+        <li>If nobody can show a card, your suggestion stands and the next player takes a turn.</li>
+      </ul>
+
+      <h3>Disproving a suggestion</h3>
+      <ul>
+        <li>Starting with the next player clockwise, players are checked one at a time — including eliminated players. The first player holding a matching card must privately show exactly one matching card, and only to the suggester. Checking then stops.</li>
+        <li>Eliminated players still disprove; if the player being checked has disconnected, the game waits for them.</li>
+      </ul>
+
+      <h3>Accusing</h3>
+      <ul>
+        <li>Name the suspect, weapon and room you believe are the answer.</li>
+        <li>Correct: you win and the case is closed.</li>
+        <li>Wrong: you are eliminated. You privately see the three envelope cards, cannot take another turn, and can no longer suggest or accuse.</li>
+      </ul>
+
+      <h3>Eliminated players</h3>
+      <p>You stay where you are (or move into the room if you were blocking its door), take no more turns, and cannot roll, move, suggest or accuse. You still disprove other players' suggestions when asked. The host sees your name marked Eliminated in the turn order.</p>
+
+      <button id="rules-close-btn" class="btn btn-primary rule-close">Got it</button>
     </div>
   </div>
 
