@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mastermind TV — Host</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/host/host.css" />
+</head>
+<body>
+  <div class="host-page">
+    <header class="host-bar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+            <circle cx="5.5" cy="6.5" r="2.3"/><circle cx="11.5" cy="6.5" r="2.3"/><circle cx="17.5" cy="6.5" r="2.3"/>
+            <circle cx="5.5" cy="13.5" r="1.6"/><circle cx="9.5" cy="13.5" r="1.6"/>
+            <path d="M4 19h16"/>
+          </svg>
+        </span>
+        <div><strong>Mastermind TV</strong><span class="sub">Invicta 1972 · local LAN</span></div>
+      </div>
+      <div class="host-actions">
+        <a id="hub-link" class="btn btn-small" href="http://192.168.1.8:8795/games/">← Game Hub</a>
+        <button type="button" class="btn btn-small" id="speed-btn" title="Bot pacing">Speed: 2</button>
+        <button type="button" class="btn btn-small" id="rules-btn">📖 Rules</button>
+        <button type="button" class="btn btn-small btn-danger" id="reset-btn">⏹ End Game / New Game</button>
+      </div>
+    </header>
+
+    <main class="host-main">
+      <!-- LOBBY -->
+      <section id="lobby" class="lobby">
+        <div class="panel join-panel">
+          <h2>Join from your phone</h2>
+          <div id="qr-box" class="qr-box"><span class="muted">Creating room…</span></div>
+          <div class="code-row"><span class="label">Room code</span><strong id="room-code" class="room-code">----</strong></div>
+          <div id="join-url" class="join-url muted">—</div>
+          <button type="button" class="btn" id="new-room-btn">Create a new room</button>
+        </div>
+
+        <div class="panel setup-panel">
+          <h2>Match setup</h2>
+          <div class="setting-row">
+            <span class="setting-label">Games per match</span>
+            <div class="seg" id="games-seg">
+              <button type="button" data-games="2">2</button>
+              <button type="button" data-games="4">4</button>
+              <button type="button" data-games="6">6</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">Guesses per game</span>
+            <div class="seg" id="turns-seg">
+              <button type="button" data-turns="8">8</button>
+              <button type="button" data-turns="10">10</button>
+              <button type="button" data-turns="12">12</button>
+            </div>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">First codemaker</span>
+            <button type="button" class="btn btn-small" id="flip-seat">Seat A</button>
+          </div>
+          <div class="seats" id="seats"></div>
+          <div id="spectators" class="spectators"></div>
+          <button type="button" class="btn btn-primary start-btn" id="start-btn" disabled>Start Match →</button>
+          <p id="start-hint" class="hint muted">Waiting for two players to join or add a bot.</p>
+        </div>
+      </section>
+
+      <!-- GAME: 1972 wooden board -->
+      <section id="game" class="game hidden">
+        <div class="stage">
+          <aside class="side-panel">
+            <div class="brand-card">
+              <div class="over">Invicta · 1972 · Game for 2 players</div>
+              <h1>MASTER<br><span>MIND</span></h1>
+              <p>The original code-breaking game. One hidden code of four pegs — ten guesses to crack it.</p>
+            </div>
+            <div class="status-card" aria-live="polite">
+              <div class="turn" id="turn-label">Game 1</div>
+              <div class="msg" id="status-msg"></div>
+              <div class="left" id="status-left"></div>
+            </div>
+            <div class="scores" id="score-strip"></div>
+            <div class="legend-card">
+              <div><span class="keydot black"></span><b>Black pin</b> — right colour, right place</div>
+              <div><span class="keydot white"></span><b>White pin</b> — right colour, wrong place</div>
+              <div class="small">Colours may repeat. A colour in your guess only counts as many times as it appears in the hidden code.</div>
+            </div>
+            <div class="legend-card">
+              <div><b>Classic opening</b></div>
+              <div class="small" style="margin-top:4px;">Start with two colours twice — Red · Red · Blue · Blue. One guess tells you how much of each colour is in the code.</div>
+            </div>
+            <div class="panel-foot" id="panel-foot">1972 wooden board · TV + phones</div>
+          </aside>
+
+          <main class="board-wrap">
+            <div class="board" id="board" role="application" aria-label="Mastermind board">
+              <div class="shield" id="shield">
+                <div class="plate">MASTER MIND<small>Hidden code</small></div>
+                <div class="secret-row" id="secret-row"></div>
+                <div class="shield-lid" id="shield-lid">Code hidden</div>
+              </div>
+              <div class="rows" id="rows"></div>
+              <div class="tray">
+                <div class="tlabel">Peg tray · interactive on the phone controller</div>
+                <div class="tray-pegs" id="tray-pegs"></div>
+                <div class="controls">
+                  <button type="button" class="btn check" disabled>Check guess</button>
+                  <button type="button" class="btn ghost" id="tray-clear">Clear</button>
+                  <button type="button" class="btn new" id="tray-reset">New game</button>
+                </div>
+              </div>
+            </div>
+            <div class="under-board" id="under-board">Row 10 at the top, row 1 at the bottom — just like the real board.</div>
+          </main>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="rules-overlay" class="overlay hidden">
+    <div class="overlay-card">
+      <div class="overlay-head">
+        <h2>1972 Rules</h2>
+        <button type="button" class="btn btn-small" id="rules-close">Close</button>
+      </div>
+      <div id="rules-body"></div>
+    </div>
+  </div>
+  <div id="confirm-overlay" class="overlay hidden">
+    <div class="overlay-card">
+      <div class="overlay-head"><h2>End match?</h2></div>
+      <p>This clears the current match, codes and boards and returns everyone to the lobby with the same seats and settings. Bots are removed.</p>
+      <div class="confirm-row">
+        <button type="button" class="btn btn-danger" id="confirm-reset">Yes, back to lobby</button>
+        <button type="button" class="btn" id="cancel-reset">Cancel</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/host/host.js"></script>
+</body>
+</html>

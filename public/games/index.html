@@ -393,7 +393,7 @@
         <span class="muted">Games</span>
       </div>
       <div class="top-right">
-        <span class="host-chip"><span class="dot"></span> Host 192.168.1.99</span>
+        <span class="host-chip"><span class="dot"></span> Host <span id="host-ip">192.168.1.8</span></span>
         <span class="mockup-pill">Local LAN</span>
       </div>
     </header>
@@ -457,46 +457,59 @@
           </div>
           <div class="card-foot">
             <span class="host-note">Host on port 8796 · phones join by QR or code</span>
-            <a class="btn btn-primary" href="http://192.168.1.99:8796/host" data-open="scrabble">Open ScrabbleTV →</a>
+            <a class="btn btn-primary" href="http://192.168.1.8:8796/host" data-port="8796" data-path="/host" data-open="scrabble">Open ScrabbleTV →</a>
           </div>
         </article>
 
-        <article class="game-card soon" data-game="checkers">
+        <article class="game-card live" data-game="mastermind">
           <div class="card-top">
             <div class="icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="8" />
-                <circle cx="12" cy="12" r="3.2" />
-                <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+                <circle cx="5.5" cy="6.5" r="2.3" />
+                <circle cx="11.5" cy="6.5" r="2.3" />
+                <circle cx="17.5" cy="6.5" r="2.3" />
+                <circle cx="5.5" cy="13.5" r="1.6" />
+                <circle cx="9.5" cy="13.5" r="1.6" />
+                <path d="M4 19h16" />
               </svg>
             </div>
-            <span class="badge soon">Soon</span>
+            <span class="badge live">Live</span>
           </div>
-          <h2>Checkers</h2>
-          <p class="tagline">A two-player board game for the LAN, with the same phone-join flow.</p>
-          <div class="chips"><span>2 players</span><span>Local</span></div>
+          <h2>Mastermind TV</h2>
+          <p class="tagline">The original 1972 code-breaking game: 4 pegs, 6 colours, black and white key pegs, traditional scoring, roles swap every game.</p>
+          <div class="chips">
+            <span>2 players</span>
+            <span>PC bots</span>
+            <span>Spectators</span>
+          </div>
           <div class="card-foot">
-            <span class="host-note">Placeholder for the next title</span>
-            <button class="btn btn-secondary" type="button" data-soon="Checkers">Coming soon</button>
+            <span class="host-note">Host on port 8797 · phones join by QR or code</span>
+            <a class="btn btn-primary" href="http://192.168.1.8:8797/host" data-port="8797" data-path="/host" data-open="mastermind">Open Mastermind TV →</a>
           </div>
         </article>
 
-        <article class="game-card soon" data-game="trivia">
+        <article class="game-card live" data-game="broadside">
           <div class="card-top">
             <div class="icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 5h16v11H9l-5 4V5z" />
-                <path d="M8 9h8M8 12.5h5" />
+                <circle cx="12" cy="5" r="2.1" />
+                <path d="M12 7.5v13" />
+                <path d="M5 10h14" />
+                <path d="M5 10c0 4.2 3.1 6.2 7 6.2s7-2 7-6.2" />
               </svg>
             </div>
-            <span class="badge soon">Soon</span>
+            <span class="badge live">Live</span>
           </div>
-          <h2>Trivia</h2>
-          <p class="tagline">A host-led quiz where each phone gets its own private board.</p>
-          <div class="chips"><span>Multiplayer</span><span>Host screen</span></div>
+          <h2>Broadside Battleships</h2>
+          <p class="tagline">Jackbox-style 10×10 duels for two captains, with audience flares, optional Blitz / hit-again / power-ups and a very loud cannon fandango.</p>
+          <div class="chips">
+            <span>2 players</span>
+            <span>Audience mode</span>
+            <span>Phones join</span>
+          </div>
           <div class="card-foot">
-            <span class="host-note">Placeholder for another title</span>
-            <button class="btn btn-secondary" type="button" data-soon="Trivia">Coming soon</button>
+            <span class="host-note">Host on port 8798 · phones join by QR or code</span>
+            <a class="btn btn-primary" href="http://192.168.1.8:8798/host" data-port="8798" data-path="/host" data-open="broadside">Open Broadside →</a>
           </div>
         </article>
       </section>
@@ -506,7 +519,7 @@
           <span class="num">1</span>
           <div>
             <h3>Pick a game</h3>
-            <p>Choose Cluedo or ScrabbleTV now, or another title once it is added.</p>
+            <p>Choose Cluedo, ScrabbleTV, Mastermind TV or Broadside Battleships, or another title once it is added.</p>
           </div>
         </div>
         <div class="how-step">
@@ -527,8 +540,8 @@
     </main>
 
     <footer>
-      <span><span class="strong">Alfred LAN</span> · 192.168.1.99 · No accounts</span>
-      <span>Game hub · Cluedo + ScrabbleTV live · More titles coming</span>
+      <span><span class="strong">Alfred LAN</span> · <span class="host-ip">192.168.1.8</span> · No accounts</span>
+      <span>Game hub · Cluedo + ScrabbleTV + Mastermind TV + Broadside live · More titles coming</span>
     </footer>
   </div>
 
@@ -548,7 +561,17 @@
         }, 2600);
       }
 
-      var scrabbleHost = 'http://' + location.hostname + ':8796/host';
+      var hostIp = location.hostname;
+      var scrabbleHost = 'http://' + hostIp + ':8796/host';
+      var mastermindHost = 'http://' + hostIp + ':8797/host';
+      var broadsideHost = 'http://' + hostIp + ':8798/host';
+
+      document.querySelectorAll('.host-ip, #host-ip').forEach(function (el) {
+        el.textContent = hostIp;
+      });
+      document.querySelectorAll('[data-port]').forEach(function (link) {
+        link.href = 'http://' + hostIp + ':' + link.getAttribute('data-port') + (link.getAttribute('data-path') || '/');
+      });
 
       document.querySelectorAll('[data-open="cluedo"]').forEach(function (link) {
         link.addEventListener('click', function () {
@@ -565,6 +588,26 @@
           showToast('Opening ScrabbleTV…');
           setTimeout(function () {
             window.location.href = scrabbleHost;
+          }, 350);
+        });
+      });
+
+      document.querySelectorAll('[data-open="mastermind"]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          showToast('Opening Mastermind TV…');
+          setTimeout(function () {
+            window.location.href = mastermindHost;
+          }, 350);
+        });
+      });
+
+      document.querySelectorAll('[data-open="broadside"]').forEach(function (link) {
+        link.addEventListener('click', function (event) {
+          event.preventDefault();
+          showToast('Opening Broadside Battleships…');
+          setTimeout(function () {
+            window.location.href = broadsideHost;
           }, 350);
         });
       });

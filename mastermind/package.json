@@ -1,0 +1,21 @@
+{
+  "name": "mastermind-tv",
+  "version": "1.0.0",
+  "description": "1972 Mastermind for TV and phones on a local network",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node tests/score.test.js && node tests/game.test.js && node tests/bot.test.js && node tests/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}

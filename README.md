@@ -2,18 +2,17 @@
 
 One shared screen, private phones, optional computer players. Game Hub TV / Phone is a local-network platform for host-screen games: a PC or TV runs the host view, each player's phone holds their own private view, and the host can add server-side AI bots. Everything runs on your LAN or Tailscale; there are no accounts, databases, paid APIs or build steps, and the rules are enforced on the server.
 
-This repository contains **Cluedo Local**, the first title in the platform. The ScrabbleTV title runs from a separate service and repo (`a77lic7ion/ScrabbleTV`, port 8796). The Alfred OS game hub at `http://192.168.1.99:8795/` lists both games and is the place to start.
+This repository contains **Cluedo Local** and **Mastermind TV** (in `mastermind/`, port 8797). The ScrabbleTV title runs from a separate service and repo (`a77lic7ion/ScrabbleTV`, port 8796). The Alfred OS game hub at `http://192.168.1.8:8795/` lists all three games and is the place to start.
 
 ## Games
 
 | Game | Status | Players | How it works |
 | --- | --- | --- | --- |
 | **Cluedo Local** | Live | 3-6 | Classic Tudor Mansion deduction. Host the board on `/host/`; phones hold their own private cards and join by QR code or a 4-letter room code. |
-| **ScrabbleTV** | Live | 2-4 | A 15x15 word board. Host on the screen, private racks on phones, optional PC bots. Host: `http://192.168.1.99:8796/host`; phones join the room code. |
-| **Checkers** | Coming soon | 2 | A two-player LAN board game with the same phone-join flow. |
-| **Trivia** | Coming soon | Multiplayer | A host-led quiz with a private board on each phone. |
+| **ScrabbleTV** | Live | 2-4 | A 15x15 word board. Host on the screen, private racks on phones, optional PC bots. Host: `http://192.168.1.8:8796/host`; phones join the room code. |
+| **Mastermind TV** | Live | 2 (+ spectators) | Original 1972 code-breaking game: 4 pegs, 6 colours, duplicates allowed, black/white key pegs, traditional scoring, roles swap every game. Host: `http://192.168.1.8:8797/host`; phones join by QR or 4-letter code. |
 
-The live hub is `http://192.168.1.99:8795/` (or `/games/` on the same host). Cluedo is served by this repo; ScrabbleTV is served by the separate repo and service above.
+The live hub is `http://192.168.1.8:8795/` (or `/games/` on the same host). Cluedo and Mastermind TV are served by this repo; ScrabbleTV is served by the separate repo and service above.
 
 ## How the platform works
 
@@ -71,4 +70,4 @@ The suite covers board/pathfinding, deals/suggestions/movement/accusations, bots
 
 ## Trademarks and word list
 
-"Scrabble" is a registered trademark. ScrabbleTV is listed here as a game entry and implements mechanics only; it makes no claim to the mark. ScrabbleTV is currently a private repo; before making it public or using it commercially, rename the product (for example WordBoard TV) and use a word list with a clear licence. Review the ScrabbleTV repo's `data/words.txt` licence before public release. Cluedo is a trademark of its owner; this is an independent local implementation.
+"Scrabble" is a registered trademark. ScrabbleTV is listed here as a game entry and implements mechanics only; it makes no claim to the mark. ScrabbleTV is currently a private repo; before making it public or using it commercially, rename the product (for example WordBoard TV) and use a word list with a clear licence. Review the ScrabbleTV repo's `data/words.txt` licence before public release. Cluedo is a trademark of its owner; this is an independent local implementation. "Mastermind" is a trademark of its owner; Mastermind TV is an independent local implementation of the 1972 game's mechanics for home LAN use and makes no claim to the mark.

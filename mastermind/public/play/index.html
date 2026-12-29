@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mastermind TV — Player</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/play/play.css" />
+</head>
+<body>
+  <!-- JOIN -->
+  <section id="join-screen" class="join-screen">
+    <div class="join-card">
+      <div class="join-logo">🔴 🔵 🟢 🟡 ⚫ ⚪</div>
+      <h1>Mastermind TV</h1>
+      <p class="muted">Enter the 4-letter room code shown on the TV.</p>
+      <form id="join-form">
+        <label for="code-input">Room code</label>
+        <input id="code-input" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" required />
+        <label for="name-input">Your name</label>
+        <input id="name-input" type="text" maxlength="20" autocomplete="off" placeholder="Your name" required />
+        <button type="submit" class="btn btn-primary">Join game →</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- PLAY -->
+  <div id="app-screen" class="app-screen hidden">
+    <header class="top-bar">
+      <div class="top-info">
+        <strong>Mastermind TV</strong>
+        <span id="room-badge" class="room-pill">----</span>
+      </div>
+      <button type="button" class="btn btn-small" id="rules-btn">📖 Rules</button>
+    </header>
+
+    <div id="status-banner" class="status-banner"></div>
+
+    <main id="screen-body" class="screen-body">
+      <div class="board" id="board" role="application" aria-label="Mastermind board">
+        <div class="shield" id="shield">
+          <div class="plate">MASTER MIND<small>Hidden code</small></div>
+          <div class="secret-row" id="secret-row"></div>
+          <div class="shield-lid" id="shield-lid">Code hidden</div>
+        </div>
+        <div id="secret-caption" class="secret-caption hidden"></div>
+        <div class="rows" id="rows"></div>
+        <div class="tray">
+          <div class="tlabel" id="tray-label">Peg tray</div>
+          <div class="tray-pegs" id="tray-pegs"></div>
+          <div class="controls">
+            <button type="button" class="btn check" id="check-btn" disabled>Check guess</button>
+            <button type="button" class="btn ghost" id="clear-btn" disabled>Clear</button>
+            <button type="button" class="btn new hidden" id="random-btn">Random</button>
+          </div>
+        </div>
+      </div>
+      <div id="result-box" class="result-box hidden"></div>
+    </main>
+
+    <footer class="foot-bar">
+      <span id="foot-role" class="muted"></span>
+      <span id="foot-scores" class="muted"></span>
+    </footer>
+  </div>
+
+  <div id="rules-overlay" class="overlay hidden">
+    <div class="overlay-card">
+      <div class="overlay-head">
+        <h2>1972 Rules</h2>
+        <button type="button" class="btn btn-small" id="rules-close">Close</button>
+      </div>
+      <div id="rules-body"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/play/play.js"></script>
+</body>
+</html>
