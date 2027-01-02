@@ -1,0 +1,92 @@
+/* Interactive on-board tutorial dock (host only) */
+.game-view.tutorial-mode { grid-template-columns: 1fr 340px; }
+.game-view.tutorial-mode .board-stage {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 4px 6px;
+}
+.game-view.tutorial-mode #board-svg {
+  max-height: calc(100vh - 278px);
+  height: auto;
+  flex: 0 1 auto;
+  align-self: center;
+}
+.game-view.tutorial-mode .accusation-overlay {
+  align-items: flex-start;
+  padding-top: 18px;
+}
+.game-view.tutorial-mode .accusation-card {
+  width: min(540px, 90%);
+  padding: 12px 20px 10px;
+}
+
+.tut-dock {
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, #211c2e 0%, #171321 100%);
+  border: 1px solid rgba(228, 191, 106, 0.5);
+  border-radius: 14px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.55);
+  color: #f4efe6;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+}
+.tut-dock.hidden { display: none; }
+
+.tut-dock-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.7rem;
+  padding: 0.55rem 0.9rem 0.45rem;
+  border-bottom: 1px solid rgba(228, 191, 106, 0.2);
+}
+.tut-dock-head .tut-kicker { font-size: 0.68rem; }
+.tut-dock-head .tut-count { font-size: 0.78rem; white-space: nowrap; }
+.tut-dock-head .btn { min-height: 30px; padding: 0.28rem 0.65rem; font-size: 0.78rem; }
+.tut-progress { padding: 0.45rem 0.9rem 0; gap: 0.3rem; }
+.tut-progress .tut-dot { height: 5px; }
+
+.tut-dock-body {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  padding: 0.55rem 0.9rem 0.75rem;
+}
+.tut-dock-copy { flex: 1; min-width: 0; }
+.tut-dock-copy h3 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.12rem; color: #ffefc8; margin: 0 0 0.25rem;
+}
+.tut-dock-copy p {
+  font-size: 0.86rem; line-height: 1.42; color: #e6ddcf; margin: 0;
+}
+.tut-dock .tut-row { gap: 0.4rem; margin-top: 0.45rem; }
+.tut-dock .tut-row-label { width: auto; margin-right: 0.35rem; font-size: 0.66rem; }
+.tut-dock .tut-card-chip { padding: 0.24rem 0.48rem; font-size: 0.77rem; }
+.tut-dock .tut-card-chip .tag { font-size: 0.56rem; }
+
+.tut-interact { margin-top: 0.5rem; }
+.tut-question { font-size: 0.84rem; font-weight: 700; color: #e4bf6a; margin-bottom: 0.4rem; }
+.tut-choices { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.tut-choice {
+  min-height: 32px; padding: 0.3rem 0.65rem; font-size: 0.8rem;
+  border-color: rgba(228, 191, 106, 0.35);
+}
+.tut-choice:hover { border-color: #e4bf6a; background: rgba(228, 191, 106, 0.18); }
+.tut-choice.selected { border-color: #e4bf6a; background: rgba(228, 191, 106, 0.28); box-shadow: 0 0 0 1px #e4bf6a; }
+.tut-choice .tut-card-chip { background: transparent; border: none; padding: 0; }
+.tut-pickers { display: flex; flex-wrap: wrap; gap: 0.7rem 1rem; margin-bottom: 0.45rem; }
+.tut-picker-group { display: flex; flex-direction: column; gap: 0.25rem; }
+.tut-action-btn { min-height: 36px; padding: 0.4rem 0.9rem; font-size: 0.86rem; }
+.tut-feedback {
+  margin-top: 0.45rem; font-size: 0.82rem; line-height: 1.4;
+  color: #f3d8eb; border-left: 3px solid #ef4444; padding-left: 0.55rem;
+}
+.tut-feedback.hidden { display: none; }
+.tut-feedback.correct { color: #d9f99d; border-left-color: #84cc16; }
+.tut-dock-controls { display: flex; flex-direction: column; gap: 0.4rem; flex: 0 0 auto; }
+.tut-dock-controls .btn { min-height: 34px; padding: 0.35rem 0.8rem; font-size: 0.82rem; }
+
+@media (max-width: 900px) {
+  .game-view.tutorial-mode { grid-template-columns: 1fr; }
+  .game-view.tutorial-mode #board-svg { max-height: 48vh; }
+  .tut-dock-body { flex-direction: column; align-items: stretch; }
+  .tut-dock-controls { flex-direction: row; justify-content: flex-end; }
+}

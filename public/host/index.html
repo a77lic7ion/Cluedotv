@@ -6,6 +6,8 @@
   <title>Cluedo — Host Board</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="/shared/styles.css" />
+  <link rel="stylesheet" href="/shared/tutorial.css" />
+  <link rel="stylesheet" href="/host/tutorial-dock.css" />
   <link rel="stylesheet" href="/host/host.css" />
 </head>
 <body>
@@ -44,6 +46,7 @@
               <button type="button" class="speed-btn" data-speed="3" title="3x — fastest (twice the original speed)" aria-pressed="false">3x</button>
             </div>
             <button id="sound-toggle-lobby" class="btn btn-secondary">🔊 Sound: ON</button>
+            <button id="tutorial-btn-lobby" class="btn btn-secondary" data-tutorial-board>🎓 Tutorial</button>
             <button id="start-btn" class="btn btn-primary" disabled>Start Game</button>
           </div>
         </div>
@@ -111,6 +114,7 @@
       <div class="sidebar-actions">
         <button id="end-game-btn" class="btn btn-danger">⏹ End Game &amp; New Deal</button>
         <button id="rules-btn" class="btn btn-secondary">📖 Rules</button>
+        <button id="tutorial-btn-game" class="btn btn-secondary" data-tutorial-board>🎓 Tutorial</button>
       </div>
 
       <div class="legend-card">
@@ -207,12 +211,13 @@
       <p>You stay where you are (or move into the room if you were blocking its door), take no more turns, and cannot roll, move, suggest or accuse. You still disprove other players' suggestions when asked. The host sees your name marked Eliminated in the turn order.</p>
 
       <button id="rules-close-btn" class="btn btn-primary rule-close">Got it</button>
+      <button type="button" class="btn btn-secondary rule-close" data-tutorial-board>Watch the interactive tutorial on the board →</button>
     </div>
   </div>
 
   <a class="hub-shortcut" href="/games/">← Game Hub</a>
 
   <script src="/socket.io/socket.io.js"></script>
-  <script type="module" src="/host/host.js?v=20261228c"></script>
+  <script type="module" src="/host/host.js?v=20261229b"></script>
 </body>
 </html>

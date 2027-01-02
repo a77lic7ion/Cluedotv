@@ -58,6 +58,8 @@ let speechTimer = null;
 let spotlightActive = false;
 let spotlightTimer = null;
 let pendingGameOverReveal = false;
+let tutorialMode = false;
+let tutorialRefresh = null;
 
 // Elements
 const lobbyView = document.getElementById('lobby-view');
@@ -130,6 +132,7 @@ function updateSpeedButtons(speed) {
 
 for (const btn of speedButtons) {
   btn.addEventListener('click', () => {
+    if (tutorialMode) return;
     const speed = Number(btn.dataset.speed);
     if (![1, 2, 3].includes(speed)) return;
     playTone(430 + speed * 70, 0.06, 'triangle');
@@ -168,6 +171,7 @@ function closeOverlay(overlay) {
 }
 
 endGameBtn.addEventListener('click', () => {
+  if (tutorialMode) return;
   playTone(392, 0.1);
   openOverlay(endgameOverlay);
 });
@@ -247,6 +251,7 @@ socket.on('state:public', (state) => {
   lastPhase = state.phase;
   prevState = currentState;
   currentState = state;
+  if (tutorialMode) return; // Live game keeps running in the background, untouched.
   processPresentation(state, prevState);
   render();
 });
@@ -372,7 +377,8 @@ function ensureAnimLoop() {
     const pos = getAnimCoord(now);
     if (!pos || pos.done) {
       moveAnim = null;
-      if (currentState) render();
+      if (tutorialMode) { if (tutorialRefresh) tutorialRefresh(); }
+      else if (currentState) render();
       return;
     }
     applyAnimTransform(pos);
@@ -421,7 +427,11 @@ function wrapSpeech(text, maxChars = 25, maxLines = 4) {
   return lines;
 }
 
-function drawSpeechBubble(sus, cx, cy, speech) {
+const BUBBLE_BOARD_W = 720;
+const BUBBLE_BOARD_H = 750;
+const BUBBLE_GAP = 5;
+
+function measureSpeechBubble(speech) {
   const lines = wrapSpeech(speech.text);
   if (!lines.length) return null;
   const fontSize = 10.2;
@@ -431,15 +441,94 @@ function drawSpeechBubble(sus, cx, cy, speech) {
   const maxLen = Math.max(...lines.map((l) => l.length));
   const w = Math.max(48, Math.min(176, Math.ceil(maxLen * 5.65) + padX * 2));
   const h = padY * 2 + lines.length * lineH - 2;
-  let x = cx - w / 2;
-  x = clamp(x, 4, 720 - w - 4);
-  let above = true;
-  let y = cy - 20 - 6 - h;
-  if (y < 4) {
-    above = false;
-    y = cy + 20 + 6;
+  return { lines, w, h, fontSize, lineH, padX, padY };
+}
+
+function rectOverlapArea(a, b, pad = 0) {
+  const x1 = Math.max(a.x - pad, b.x - pad);
+  const y1 = Math.max(a.y - pad, b.y - pad);
+  const x2 = Math.min(a.x + a.w + pad, b.x + b.w + pad);
+  const y2 = Math.min(a.y + a.h + pad, b.y + b.h + pad);
+  return Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+}
+
+function bubbleCandidates(cx, cy, w, h) {
+  const gap = 26;
+  const clampX = (x) => clamp(x, 4, BUBBLE_BOARD_W - w - 4);
+  const clampY = (y) => clamp(y, 4, BUBBLE_BOARD_H - h - 4);
+  const out = [];
+  const add = (x, y, penalty) => out.push({ x: clampX(x), y: clampY(y), penalty });
+  // Preferred slots: above, below, right, left of the speaker's pawn.
+  add(cx - w / 2, cy - gap - h, 0);
+  add(cx - w / 2, cy + gap, 1);
+  add(cx + gap, cy - h / 2, 2);
+  add(cx - gap - w, cy - h / 2, 3);
+  // Stacked further out vertically (bubbles in the same room/corridor).
+  for (let level = 1; level <= 5; level++) {
+    const extra = level * (h + 8);
+    add(cx - w / 2, cy - gap - h - extra, 4 + level * 2);
+    add(cx - w / 2, cy + gap + extra, 5 + level * 2);
   }
-  y = clamp(y, 4, 750 - h - 4);
+  // Stacked further out horizontally.
+  for (let level = 1; level <= 3; level++) {
+    const extra = level * (w + 8);
+    add(cx + gap + extra, cy - h / 2, 20 + level * 2);
+    add(cx - gap - w - extra, cy - h / 2, 21 + level * 2);
+  }
+  // Diagonal fallbacks for crowded corners.
+  const diagonals = [
+    [cx - w - 8, cy - gap - h], [cx + 8, cy - gap - h],
+    [cx - w - 8, cy + gap], [cx + 8, cy + gap],
+    [cx - w - 8, cy - gap - 2 * h - 8], [cx + 8, cy - gap - 2 * h - 8],
+    [cx - w - 8, cy + gap + h + 8], [cx + 8, cy + gap + h + 8],
+  ];
+  diagonals.forEach(([x, y], i) => add(x, y, 30 + i));
+  return out;
+}
+
+/** Place every active bubble so they never overlap each other or other pawns. */
+function layoutSpeechBubbles(items, pawnObstacles) {
+  const placed = [];
+  const sorted = [...items].sort((a, b) =>
+    (b.priority || 0) - (a.priority || 0) || a.coord.y - b.coord.y || a.coord.x - b.coord.x);
+  for (const item of sorted) {
+    const candidates = bubbleCandidates(item.coord.x, item.coord.y, item.w, item.h);
+    let best = null;
+    let bestScore = Infinity;
+    for (const c of candidates) {
+      const rect = { x: c.x, y: c.y, w: item.w, h: item.h };
+      let bubbleOverlap = 0;
+      for (const p of placed) bubbleOverlap += rectOverlapArea(rect, p, BUBBLE_GAP);
+      let pawnOverlap = 0;
+      let labelOverlap = 0;
+      for (const p of pawnObstacles) {
+        if (p.suspectId === item.sus.id) continue;
+        const area = rectOverlapArea(rect, p, 2);
+        if (p.soft) labelOverlap += area;
+        else pawnOverlap += area;
+      }
+      if (bubbleOverlap === 0 && pawnOverlap === 0 && labelOverlap === 0) {
+        best = rect;
+        break;
+      }
+      const score = bubbleOverlap * 100 + pawnOverlap * 20 + labelOverlap * 2 + c.penalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = rect;
+      }
+    }
+    placed.push(best);
+    item.rect = best;
+  }
+  return sorted;
+}
+
+function drawSpeechBubble(sus, cx, cy, speech, rect) {
+  const m = measureSpeechBubble(speech);
+  if (!m) return null;
+  const { lines, w, h, fontSize, lineH, padX, padY } = m;
+  const x = rect ? rect.x : clamp(cx - w / 2, 4, BUBBLE_BOARD_W - w - 4);
+  const y = rect ? rect.y : clamp(cy - 26 - h, 4, BUBBLE_BOARD_H - h - 4);
 
   const outer = svgEl('g');
   const inner = svgEl('g', { class: 'speech-bubble' });
@@ -452,19 +541,33 @@ function drawSpeechBubble(sus, cx, cy, speech) {
     fill: 'rgba(0, 0, 0, 0.35)',
   }));
 
-  const baseX = clamp(cx, x + 10, x + w - 10);
-  const tipX = clamp(cx, x + 6, x + w - 6);
+  // Point the tail toward the pawn from whichever bubble edge is nearest.
+  const bx = clamp(cx, x + 10, x + w - 10);
+  const by = clamp(cy, y + 10, y + h - 10);
+  const edges = [
+    { d: Math.abs(y - cy), side: 'top' },
+    { d: Math.abs(y + h - cy), side: 'bottom' },
+    { d: Math.abs(x - cx), side: 'left' },
+    { d: Math.abs(x + w - cx), side: 'right' },
+  ].sort((a, b) => a.d - b.d);
+  const side = edges[0].side;
   let p1, p2, tip;
-  if (above) {
-    const by = y + h - 2;
-    p1 = `${baseX - 5},${by}`;
-    p2 = `${baseX + 5},${by}`;
-    tip = `${tipX},${cy - 16}`;
+  if (side === 'bottom') {
+    p1 = `${bx - 5},${y + h - 2}`;
+    p2 = `${bx + 5},${y + h - 2}`;
+    tip = `${clamp(cx, x + 8, x + w - 8)},${cy - 16}`;
+  } else if (side === 'top') {
+    p1 = `${bx - 5},${y + 2}`;
+    p2 = `${bx + 5},${y + 2}`;
+    tip = `${clamp(cx, x + 8, x + w - 8)},${cy + 16}`;
+  } else if (side === 'left') {
+    p1 = `${x + 2},${by - 5}`;
+    p2 = `${x + 2},${by + 5}`;
+    tip = `${cx + 16},${clamp(cy, y + 8, y + h - 8)}`;
   } else {
-    const by = y + 2;
-    p1 = `${baseX - 5},${by}`;
-    p2 = `${baseX + 5},${by}`;
-    tip = `${tipX},${cy + 16}`;
+    p1 = `${x + w - 2},${by - 5}`;
+    p2 = `${x + w - 2},${by + 5}`;
+    tip = `${cx - 16},${clamp(cy, y + 8, y + h - 8)}`;
   }
   inner.appendChild(svgEl('polygon', {
     points: `${p1} ${p2} ${tip}`,
@@ -524,7 +627,7 @@ function syncSpeech(state) {
         id: sp.id,
         text: sp.text,
         kind: sp.kind || 'thought',
-        expiresAt: now + SPEECH_BASE_MS / speed,
+        expiresAt: tutorialMode ? Infinity : now + SPEECH_BASE_MS / speed,
       });
     }
   }
@@ -550,6 +653,7 @@ function scheduleSpeechExpiry() {
   const delay = Math.max(20, next - performance.now() + 10);
   speechTimer = setTimeout(() => {
     speechTimer = null;
+    if (tutorialMode) return;
     if (!currentState) return;
     // syncSpeech keeps unexpired bubbles and removes expired ones.
     syncSpeech(currentState);
@@ -640,7 +744,7 @@ function processPresentation(state, prior) {
 }
 
 function render() {
-  if (!currentState) return;
+  if (tutorialMode || !currentState) return;
   const s = currentState;
 
   if (s.phase === 'LOBBY') {
@@ -849,6 +953,7 @@ function renderBoard(s) {
   boardSvg.appendChild(subCellar);
 
   // 5. Room labels & Secret passage badges
+  const roomLabelObstacles = [];
   for (const room of s.rooms) {
     const c = roomCenters[room.id];
     const tx = (c.x + 0.5) * CELL;
@@ -865,6 +970,7 @@ function renderBoard(s) {
     });
     label.textContent = room.name.toUpperCase();
     boardSvg.appendChild(label);
+    roomLabelObstacles.push({ x: tx - room.name.length * 4, y: ty - 11, w: room.name.length * 8, h: 14, soft: true });
 
     if (room.passageTo) {
       const targetName = s.rooms.find((r) => r.id === room.passageTo)?.name || '';
@@ -943,6 +1049,7 @@ function renderBoard(s) {
           'stroke-width': 0.7,
           'stroke-opacity': 0.85,
         }));
+        roomLabelObstacles.push({ x: x - tok.width / 2, y: cy - 6.5, w: tok.width, h: 13, soft: true });
         const t = svgEl('text', {
           x, y: cy + 2.6,
           fill: '#f3e7c6',
@@ -1015,8 +1122,9 @@ function renderBoard(s) {
     }
   }
 
-  // 8. Cartoon speech / thought bubbles by the player tokens
+  // 8. Cartoon speech / thought bubbles by the player tokens, laid out without overlap
   if (activeSpeech.size > 0) {
+    const bubbleItems = [];
     for (const sus of s.suspects) {
       const coord = pawnCoords.get(sus.id);
       if (!coord) continue;
@@ -1024,8 +1132,23 @@ function renderBoard(s) {
       if (!player) continue;
       const sp = activeSpeech.get(player.id);
       if (!sp || sp.expiresAt <= now) continue;
-      const bubble = drawSpeechBubble(sus, coord.x, coord.y, sp);
-      if (bubble && animatingSuspectId === sus.id && moveAnim) {
+      const m = measureSpeechBubble(sp);
+      if (!m) continue;
+      bubbleItems.push({
+        sus, coord, sp, ...m,
+        priority: (animatingSuspectId === sus.id ? 2 : 0) + (s.currentPlayerId === player.id ? 1 : 0),
+      });
+    }
+    const pawnObstacles = [
+      ...[...pawnCoords.entries()].map(([suspectId, c]) => ({
+        suspectId, x: c.x - 14, y: c.y - 14, w: 28, h: 28,
+      })),
+      ...roomLabelObstacles,
+    ];
+    layoutSpeechBubbles(bubbleItems, pawnObstacles);
+    for (const item of bubbleItems) {
+      const bubble = drawSpeechBubble(item.sus, item.coord.x, item.coord.y, item.sp, item.rect);
+      if (bubble && animatingSuspectId === item.sus.id && moveAnim) {
         moveAnim.bubbleEl = bubble;
       }
     }
@@ -1101,3 +1224,49 @@ function escapeHtml(str) {
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]);
 }
+
+// --- Interactive on-board tutorial ---
+const tutorialApi = {
+  renderSidebar,
+  renderBoard,
+  syncSpeech,
+  resetPresentation,
+  startMoveAnimation,
+  showAccusationSpotlight,
+  hideAccusationSpotlight,
+  playTone,
+  setMode(active, refresh) {
+    tutorialMode = active;
+    tutorialRefresh = active ? refresh : null;
+  },
+  isLiveGameRunning() {
+    return Boolean(currentState && currentState.phase !== 'LOBBY');
+  },
+};
+
+async function enterTutorial() {
+  if (tutorialMode) return;
+  try {
+    if (!window.CluedoTutorialBoard) {
+      const res = await fetch('/shared/cluedo-data.json');
+      if (!res.ok) throw new Error('Tutorial data unavailable');
+      const data = await res.json();
+      const script = await import('/host/tutorial-board.js');
+      window.CluedoTutorialBoard = script.createTutorial(data, tutorialApi);
+    }
+    window.CluedoTutorialBoard.enter();
+  } catch (err) {
+    console.warn('Could not start tutorial:', err);
+  }
+}
+
+document.querySelectorAll('[data-tutorial-board]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const rules = btn.closest('.overlay');
+    if (rules) rules.classList.add('hidden');
+    enterTutorial();
+  });
+});
+
+window.addEventListener('cluedo:tutorial-exit', () => render());

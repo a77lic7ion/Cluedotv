@@ -2,7 +2,7 @@
 
 One shared screen, private phones, optional computer players. Game Hub TV / Phone is a local-network platform for host-screen games: a PC or TV runs the host view, each player's phone holds their own private view, and the host can add server-side AI bots. Everything runs on your LAN or Tailscale; there are no accounts, databases, paid APIs or build steps, and the rules are enforced on the server.
 
-This repository contains **Cluedo Local** and **Mastermind TV** (in `mastermind/`, port 8797). The ScrabbleTV title runs from a separate service and repo (`a77lic7ion/ScrabbleTV`, port 8796). The Alfred OS game hub at `http://192.168.1.8:8795/` lists all three games and is the place to start.
+This repository contains **Cluedo Local** and **Mastermind TV** (in `mastermind/`, port 8797). Broadside Battleships and ScrabbleTV run from separate services/repos (`a77lic7ion/ScrabbleTV`, port 8796). The Alfred OS launcher at `http://192.168.1.8:8799/` hosts all four games one at a time on port 8800, starting and stopping each server. The old 8795 hub and direct 8795–8798 services are retired.
 
 ## Games
 
@@ -12,7 +12,7 @@ This repository contains **Cluedo Local** and **Mastermind TV** (in `mastermind/
 | **ScrabbleTV** | Live | 2-4 | A 15x15 word board. Host on the screen, private racks on phones, optional PC bots. Host: `http://192.168.1.8:8796/host`; phones join the room code. |
 | **Mastermind TV** | Live | 2 (+ spectators) | Original 1972 code-breaking game: 4 pegs, 6 colours, duplicates allowed, black/white key pegs, traditional scoring, roles swap every game. Host: `http://192.168.1.8:8797/host`; phones join by QR or 4-letter code. |
 
-The live hub is `http://192.168.1.8:8795/` (or `/games/` on the same host). Cluedo and Mastermind TV are served by this repo; ScrabbleTV is served by the separate repo and service above.
+The live launcher is `http://192.168.1.8:8799/`; the active game’s host screen is `http://192.168.1.8:8800/host`. Cluedo and Mastermind TV are served by this repo; Broadside and ScrabbleTV by their separate services. The old 8795 hub is retired.
 
 ## How the platform works
 
@@ -31,7 +31,7 @@ npm install
 npm start
 ```
 
-By default this serves the hub at `http://localhost:3000/` and Cluedo at `/host/`; phones join at `/play?room=XXXX`. Set `PORT` to change the port (the deployed stack uses 8795 for the hub/Cluedo and 8796 for ScrabbleTV). The QR code and join URL use the selected LAN IP and the port.
+By default this serves the hub at `http://localhost:3000/` and Cluedo at `/host/`; phones join at `/play?room=XXXX`. In the Alfred OS deployment the launcher uses 8799 for itself and 8800 for the active game; the old 8795 hub is retired. Set `PORT` to change the standalone port. The QR code and join URL use the selected LAN IP and the port.
 
 No build step. Rooms, sessions and games are in memory; restarting clears them.
 
@@ -40,6 +40,7 @@ No build step. Rooms, sessions and games are in memory; restarting clears them.
 Cluedo Local is a classic deduction game for 3-6 players on a hand-transcribed 24x25 Tudor Mansion board with 17 doorways and 2 secret passages. See the [Cluedo PRD](PRD.md) for the design specification.
 
 - **Host display** - shared board, turn order, 2d6 movement, legal-move highlights, suggestion/disprove status, rules overlay, game-over reveal, lobby bots, and End Game/New Game controls. The host session resumes after a reload.
+- **Interactive tutorial** - 🎓 Tutorial on the host lobby or during a game opens a scripted, turn-by-turn walkthrough on the real board: the envelope, private hand/clue sheet, rolling/moving, suggestions and accusations. The live game keeps running in the background while the tutorial is shown; the rules modal also links to it.
 - **Phone controller** - private hand, tap-to-reveal cards, turn controls, destination list with a mini-map, paper-style Clue Sheet, and private modals for disproving cards, revealed cards and envelopes. Reconnect by session token, including pending prompts and game over.
 - **Rules** - 21 cards (6 suspects, 6 weapons, 9 rooms) with a hidden envelope; deals by player count; exact-roll DFS pathfinding with no revisits, corridor blocking, door movement, secret passages, and a longest-distance fallback; no consecutive camping; suggestions disproved clockwise including eliminated players; wrong accusations eliminate and show the envelope privately; if the last player accuses wrongly, the game ends with no winner.
 - **Fairness and privacy** - all rules run on the server; public state contains only shared knowledge; hands, the envelope and other players' cards are never in public state or on the host. Bots see only their own hand and public cards, with a safety fallback.
@@ -54,8 +55,9 @@ server/
   constants.js  Suspects, weapons, rooms and phases
   bot.js        Non-cheating bot brain
 public/
-  host/         Shared TV board UI
+  host/         Shared TV board UI (host.js plus tutorial-board.js and tutorial-dock.css)
   play/         Phone controller UI
+  shared/       Shared assets, including tutorial.css and cluedo-data.json
   games/        Game hub page
 tests/          Node test scripts (run with `npm test`)
 ```
