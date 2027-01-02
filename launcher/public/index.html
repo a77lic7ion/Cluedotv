@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1b2838" />
+  <title>Alfred OS — Game Launcher</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="menu">
+    <div class="menu-inner">
+      <a class="brand" href="/" aria-label="Alfred OS game launcher">
+        <span class="brand-mark" aria-hidden="true">⌂</span>
+        <span class="brand-text">
+          <strong>Alfred OS</strong>
+          <small>Game launcher</small>
+        </span>
+      </a>
+
+      <nav class="menu-nav" aria-label="Launcher">
+        <span class="menu-link is-active">Games</span>
+        <span class="menu-link">Status</span>
+        <span class="menu-link">Setup</span>
+      </nav>
+
+      <div class="menu-right">
+        <span class="status-pill"><i class="status-dot" aria-hidden="true"></i><span id="launcher-state">Launcher ready</span></span>
+        <span class="menu-meta">:<span id="menu-launcher-port">8799</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <div>
+        <p class="label">Family game deck · one at a time</p>
+        <h1>Pick a game.<br /><em>One at a time.</em></h1>
+        <p class="lede">The launcher stays open like a TV input. It starts the game you choose and stops the previous one. Only one game runs through the launcher at a time. Cluedo is a game tile now, not the hub itself.</p>
+      </div>
+      <div class="hero-stamp" aria-label="One active game">
+        <span class="stamp-number">01</span>
+        <span>active game<br />max</span>
+      </div>
+    </section>
+
+    <section class="deck" aria-label="Game tiles">
+      <article class="tile" data-game="broadside">
+        <div class="tile-top">
+          <div class="icon"><img src="/assets/broadside.jpg" alt="Broadside anchor icon" /></div>
+          <span class="tag on-air" data-status>On air</span>
+        </div>
+        <h2>Broadside Battleships</h2>
+        <p>A naval party duel. Two captains, fleets, and a lot of forgiving explosions.</p>
+        <div class="chips"><span>2 captains</span><span>AI optional</span><span>Phones join</span></div>
+        <div class="tile-foot">
+          <span class="path">:8800 <b>/host</b></span>
+          <button class="tile-btn" type="button">Running</button>
+        </div>
+      </article>
+
+      <article class="tile" data-game="cluedo">
+        <div class="tile-top">
+          <div class="icon"><img src="/assets/cluedo.jpg" alt="Cluedo logo icon" /></div>
+          <span class="tag" data-status>Ready</span>
+        </div>
+        <h2>Cluedo Local</h2>
+        <p>A classic detective board. Make accusations, find the culprit, keep it to one room.</p>
+        <div class="chips"><span>Host screen</span><span>Phones join</span><span>One room</span></div>
+        <div class="tile-foot">
+          <span class="path">:8800 <b>/host</b></span>
+          <button class="tile-btn" type="button">Host game</button>
+        </div>
+      </article>
+
+      <article class="tile" data-game="mastermind">
+        <div class="tile-top">
+          <div class="icon"><img src="/assets/mastermind.jpg" alt="Mastermind colour board icon" /></div>
+          <span class="tag" data-status>Ready</span>
+        </div>
+        <h2>Mastermind TV</h2>
+        <p>The 1972 code-breaking duel. Four pegs, six colours, and a very confident codemaker.</p>
+        <div class="chips"><span>2 players</span><span>Bot optional</span><span>TV + phones</span></div>
+        <div class="tile-foot">
+          <span class="path">:8800 <b>/host</b></span>
+          <button class="tile-btn" type="button">Host game</button>
+        </div>
+      </article>
+
+      <article class="tile" data-game="scrabble">
+        <div class="tile-top">
+          <div class="icon"><img src="/assets/scrabble.jpg" alt="Scrabble S tile icon" /></div>
+          <span class="tag" data-status>Ready</span>
+        </div>
+        <h2>ScrabbleTV</h2>
+        <p>A word board for the table. Build words, score points, and argue about vowels.</p>
+        <div class="chips"><span>2+ players</span><span>Phones join</span><span>Local words</span></div>
+        <div class="tile-foot">
+          <span class="path">:8800 <b>/host</b></span>
+          <button class="tile-btn" type="button">Host game</button>
+        </div>
+      </article>
+    </section>
+
+    <section class="lunchpad" aria-label="Active game">
+      <div class="lunchpad-main">
+        <p class="label">Launchpad</p>
+        <h2 id="active-title">No game running</h2>
+        <div class="active-line">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="active-state">Idle</span>
+          <span id="active-port" class="active-port">:8800</span>
+        </div>
+
+        <div class="facts">
+          <div><span>Launcher</span><b id="fact-launcher-port">:8799</b></div>
+          <div><span>Game port</span><b id="fact-game-port">:8800</b></div>
+          <div><span>Host path</span><b id="active-path">—</b></div>
+          <div><span>Other games</span><b id="other-count">4 stopped</b></div>
+        </div>
+
+        <div class="actions">
+          <button id="open-btn" class="btn btn-primary" type="button" disabled>Open host screen</button>
+          <button id="stop-btn" class="btn btn-ghost" type="button" disabled>Stop game</button>
+        </div>
+      </div>
+
+      <div class="lunchpad-side">
+        <div class="metric"><b id="active-count">00</b><span>Active game</span></div>
+        <div class="metric"><b id="stopped-count">04</b><span>Stopped</span></div>
+        <p class="note">Only one game runs through the launcher. Switching stops the current match; rooms and timers are in memory, so phones rejoin a fresh room.</p>
+      </div>
+    </section>
+
+    <section class="notes" aria-label="Launcher notes">
+      <div class="note-card">
+        <h3>Cluedo separation</h3>
+        <p>The launcher owns the game port and the tile list. Cluedo becomes a normal game behind a tile, so the hub is never the thing stopped when a match ends.</p>
+      </div>
+      <div class="note-card">
+        <h3>APK direction</h3>
+        <p>The same page becomes the APK shell. Later, a deep link such as <code>broadside://join?code=XXXX</code> can join a phone without a browser step. The APK is a shell and join helper, not a second game server.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Alfred OS · local game launcher</span>
+    <span>One game at a time · launcher <span id="footer-launcher-port">:8799</span> / active game <span id="footer-game-port">:8800</span></span>
+  </footer>
+
+  <div id="confirm" class="modal" hidden>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <p class="label">Switch game</p>
+      <h2 id="confirm-title">Switch game?</h2>
+      <p id="confirm-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="confirm-cancel" class="btn btn-ghost" type="button">Cancel</button>
+        <button id="confirm-ok" class="btn btn-primary" type="button">Switch game</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

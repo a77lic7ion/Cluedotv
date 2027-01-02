@@ -37,6 +37,10 @@ By default this serves the hub at `http://localhost:3000/` and Cluedo at `/host/
 
 No build step. Rooms, sessions and games are in memory; restarting clears them.
 
+### Launcher mode
+
+`npm run launcher` starts the one-game-at-a-time hub on `:8799`, with the active game on `:8800`. It runs Cluedo and Mastermind from this repository and starts Broadside/Scrabble from their separate services. `npm start` still runs the Cluedo server directly. See [launcher/README.md](launcher/README.md) for ports and overrides.
+
 ## Cluedo Local
 
 Cluedo Local is a classic deduction game for 3-6 players on a hand-transcribed 24x25 Tudor Mansion board with 17 doorways and 2 secret passages. See the [Cluedo PRD](PRD.md) for the design specification.
@@ -56,6 +60,9 @@ server/
   board.js      24x25 board, doorways, secret passages, DFS pathfinding
   constants.js  Suspects, weapons, rooms and phases
   bot.js        Non-cheating bot brain
+launcher/
+  server.js     One-game-at-a-time supervisor and launcher API
+  public/       Launcher UI, styles and tile artwork
 public/
   host/         Shared TV board UI (host.js plus tutorial-board.js and tutorial-dock.css)
   play/         Phone controller UI

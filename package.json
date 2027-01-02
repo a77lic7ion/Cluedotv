@@ -5,6 +5,7 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
+    "launcher": "node launcher/server.js",
     "test": "node tests/board.test.js && node tests/game.test.js && node tests/bot.test.js && node tests/pacing.test.js && node tests/server.test.js"
   },
   "engines": {
