@@ -11,6 +11,7 @@ This repository contains **Cluedo Local** and **Mastermind TV** (in `mastermind/
 | **Cluedo Local** | Live | 3-6 | Classic Tudor Mansion deduction. Host through the launcher at `http://192.168.1.8:8800/host`; phones hold their own private cards and join by QR code or a 4-letter room code. |
 | **ScrabbleTV** | Live | 2-4 | A 15x15 word board. Host on the screen, private racks on phones, optional PC bots. Host through the launcher at `http://192.168.1.8:8800/host`; phones join the room code. |
 | **Mastermind TV** | Live | 2 (+ spectators) | Original 1972 code-breaking game: 4 pegs, 6 colours, duplicates allowed, black/white key pegs, traditional scoring, roles swap every game. Host through the launcher at `http://192.168.1.8:8800/host`; phones join by QR or 4-letter code. |
+| **Broadside Battleships** | Live | 2 captains (+ audience) | Jackbox-style 10×10 naval duels with audience flares, optional Blitz / hit-again / power-ups. Host through the launcher at `http://192.168.1.8:8800/host`; Broadside itself is a separate service, and phones join by code. |
 
 In the Alfred OS launcher all four games are served on port 8800; the legacy/standalone ports are retained only for running those services directly.
 
